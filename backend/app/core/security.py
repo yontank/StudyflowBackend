@@ -1,36 +1,60 @@
+"""
+Security utilities for the FastAPI application.
+
+Mainly, creation, and deletion of JWT.
+"""
+
+import logging
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
-from pwdlib import PasswordHash
-from pwdlib.hashers.argon2 import Argon2Hasher
-from pwdlib.hashers.bcrypt import BcryptHasher
+from fastapi import HTTPException
+from google.auth.exceptions import GoogleAuthError
+from google.auth.transport import requests
+from google.oauth2 import id_token
 
 from app.core.config import settings
 
-password_hash = PasswordHash(
-    (
-        Argon2Hasher(),
-        BcryptHasher(),
-    )
-)
-
-
+logger = logging.getLogger(__name__)
 ALGORITHM = "HS256"
 
 
 def create_access_token(subject: str | Any, expires_delta: timedelta) -> str:
+    """Create a new access token."""
     expire = datetime.now(UTC) + expires_delta
     to_encode = {"exp": expire, "sub": str(subject)}
-    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=ALGORITHM)
+    encoded_jwt = jwt.encode(
+        to_encode, settings.SECRET_KEY, algorithm=ALGORITHM
+    )
     return encoded_jwt
 
 
-def verify_password(
-    plain_password: str, hashed_password: str
-) -> tuple[bool, str | None]:
-    return password_hash.verify_and_update(plain_password, hashed_password)
+def validate_google_oauth2_token(
+    token_credentials: str,
+) -> Mapping[str, Any] | None:
+    """
+    Validate a Google OAuth2 token.
 
+    Returns the decoded token information if valid,
+    otherwise raises returns None
+    """
+    try:
+        idinfo = id_token.verify_oauth2_token(
+            token_credentials, requests.Request(), settings.GOOGLE_CLIENT_ID
+        )
+        if not idinfo.get("email_verified"):
+            return None
 
-def get_password_hash(password: str) -> str:
-    return password_hash.hash(password)
+        return idinfo
+    except ValueError:
+        return None
+    except GoogleAuthError:
+        logger.exception(
+            "Cannot authenticate with google services, "
+            "and its not a credential issue."
+        )
+        raise HTTPException(
+            status_code=503,
+        )

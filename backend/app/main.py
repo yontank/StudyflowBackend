@@ -1,3 +1,5 @@
+"""Main FastAPI application."""
+
 import sentry_sdk
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
@@ -8,6 +10,7 @@ from app.core.config import settings
 
 
 def custom_generate_unique_id(route: APIRoute) -> str:
+    """Generate a unique ID for each route based on its tags and name."""
     return f"{route.tags[0]}-{route.name}"
 
 

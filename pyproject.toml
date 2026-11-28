@@ -1,6 +1,17 @@
 [dependency-groups]
 dev = [
+    "flake8>=7.5.0",
+    "flake8-bugbear>=26.11.22",
+    "flake8-builtins>=3.2.0",
+    "flake8-comprehensions>=3.17.0",
+    "flake8-docstrings>=1.7.0",
+    "flake8-logging-format>=2024.24.12",
+    "flake8-mutable>=1.2.0",
+    "flake8-pytest-style>=2.2.0",
+    "flake8-simplify>=0.31.1",
+    "pep8-naming>=0.15.1",
     "prek>=0.4.14,<1.0.0",
+    "setuptools<81",
     "typer>=0.27.1,<1.0.0",
     "zizmor>=1.29.0",
 ]
@@ -11,6 +22,12 @@ github-actions = [
 
 [tool.uv.workspace]
 members = ["backend"]
+
+[tool.pyright]
+# Resolve `app` as local source, not via the editable install's .pth (which triggers "Stub file not found")
+extraPaths = ["backend"]
+# mypy (strict) + ty are the real type gates; strict here only adds noise from untyped libs
+typeCheckingMode = "standard"
 
 [tool.typos.files]
 extend-exclude = [

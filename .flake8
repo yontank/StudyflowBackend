@@ -1,0 +1,5 @@
+[flake8]
+max-line-length = 80
+exclude = .git,__pycache__,.venv,venv,alembic
+# Model fields like `User.id` are attributes, not real shadowing of id()
+builtins-ignorelist = id

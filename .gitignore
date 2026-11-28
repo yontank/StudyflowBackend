@@ -7,3 +7,6 @@ backend/app/frontend/
 /blob-report/
 /playwright/.cache/
 .env
+.venv
+
+.ruff_cache

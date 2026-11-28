@@ -1,0 +1,17 @@
+{
+  "name": "StudyFlow-Backend devContainer",
+  "dockerComposeFile": ["../compose.yml", "../compose.override.yml"],
+  "service": "backend",
+  "runServices": ["db", "mailpit", "adminer", "backend"],
+  "workspaceFolder": "/app",
+  "overrideCommand": true,
+  "mounts": [
+    "source=${localWorkspaceFolder},target=/app,type=bind",
+    "source=studyflow-venv,target=/app/.venv,type=volume"
+  ],
+  "postCreateCommand": "uv sync --all-packages",
+  "postStartCommand": "cd backend && bash scripts/prestart.sh && fastapi dev --host 0.0.0.0",
+  "customizations": {
+    "vscode": { "extensions": ["ms-python.python", "charliermarsh.ruff"] }
+  }
+}
