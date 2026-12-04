@@ -4,16 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core.security import validate_google_oauth2_token
-from app.models import User, UserCreate
-
-
-def create_user(*, session: Session, user_create: UserCreate) -> User:
-    """Create a new user using Google OAuth2 credentials."""
-    db_obj = User.model_validate(user_create)
-    session.add(db_obj)
-    session.commit()
-    session.refresh(db_obj)
-    return db_obj
+from app.models import User
 
 
 def get_user_by_email(*, session: Session, email: str) -> User | None:
