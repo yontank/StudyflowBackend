@@ -66,3 +66,21 @@ services:
     ports:
       - "8025:8025"
       - "1025:1025"
+
+  # Local S3-compatible storage (RustFS), only for development
+  s3:
+    image: rustfs/rustfs:1.0.7
+    ports:
+      # S3 API
+      - "9000:9000"
+      # Web console
+      - "9001:9001"
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?Variable not set}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?Variable not set}
+      RUSTFS_CONSOLE_ENABLE: "true"
+    volumes:
+      - s3-data:/data
+
+volumes:
+  s3-data:
