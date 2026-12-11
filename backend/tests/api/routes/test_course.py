@@ -5,7 +5,7 @@ from sqlmodel import Session
 
 from app.core.config import settings
 from app.models import Course
-from tests.utils.course import create_random_course_stub, random_course
+from tests.utils.course import create_random_course_stub
 from tests.utils.user import (
     create_random_user,
     user_authentication_headers,
@@ -35,12 +35,10 @@ def test_get_courses_not_authed(
 
 
 # Create: a superuser gets 200, a normal user gets 403, and an invalid code gives 422. The code test will fail today, which shows the bug.
-def test_create_course_not_authed(client: TestClient, db: Session):
+def test_create_course_not_authed(client: TestClient):
     res = client.post(
         f"{settings.API_V1_STR}/courses/",
     )
-
-    res = client.post(f"{settings.API_V1_STR}/courses/")
 
     assert res.status_code == 401
 
