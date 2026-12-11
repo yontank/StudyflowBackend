@@ -221,7 +221,7 @@ class ExamQuestion(ExamQuestionBase, BaseTableMixin, table=True):
     exam: Exam = Relationship(back_populates="questions")
 
     # One question can have many cards, but a card can only have one question
-    # Unique contrained by user id and question_id considering the same user can only have 1 card per question.
+    # Unique contained by user id and question_id considering the same user can only have 1 card per question.
     cards: list[Card] = Relationship(
         back_populates="question", cascade_delete=True, passive_deletes=True
     )

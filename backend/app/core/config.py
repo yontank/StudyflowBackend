@@ -68,7 +68,7 @@ class Settings(BaseSettings):
     S3_ACCESS_KEY: str
     S3_SECRET_KEY: str
     S3_BUCKET: str = "exam-images"
-    S3_REGION: str | None = None # Prod only
+    S3_REGION: str | None = None  # Prod only
 
     @computed_field  # type: ignore[prop-decorator]
     @property

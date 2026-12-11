@@ -29,7 +29,7 @@ Take a folder path with this expected layout:
 |   \
 |       course.json
 |       FOLDER[<year><semester>-<moed(a1| a2 | b)>]
-|       \ 
+|       \
          <course_name>-<courseyear><course_semester>-<course_moed>-q<question-number><subquestion-letter>.png
 
 Automation Steps:

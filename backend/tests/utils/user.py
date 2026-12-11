@@ -3,7 +3,6 @@ import string
 from datetime import timedelta
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
 from psycopg import IntegrityError
 from sqlmodel import Session, select
 
@@ -62,7 +61,9 @@ def create_random_user(session: Session, email: str | None = None) -> Users:
     )
     if user := crud.create_user(session=session, user=random_user):
         return user
-    raise IntegrityError("what are the odds, created a user with existing uuid.")
+    raise IntegrityError(
+        "what are the odds, created a user with existing uuid."
+    )
 
 
 def authentication_token_from_email(

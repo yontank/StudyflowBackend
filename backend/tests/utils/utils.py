@@ -3,7 +3,6 @@ import string
 from datetime import timedelta
 from uuid import UUID
 
-from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from app.core.config import settings
@@ -12,7 +11,7 @@ from app.models import Users
 
 
 def random_digit_numbers(n: int):
-    return "".join(["{}".format(random.randint(0, 9)) for num in range(0, n)])
+    return "".join([f"{random.randint(0, 9)}" for num in range(0, n)])
 
 
 def random_lower_string() -> str:

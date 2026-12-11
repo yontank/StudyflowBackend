@@ -232,7 +232,7 @@ def test_register_user_already_exists_error(
         create_random_user(session=db, email=settings.FIRST_SUPERUSER)
 
 
-# NOTE: Can ddo this one,need ot change auth.
+# NOTE: Can ddo this one,need to change auth.
 # def test_delete_user_me(client: TestClient, db: Session) -> None:
 #     username = random_email()
 #     # password = random_lower_string()

@@ -1,4 +1,4 @@
-"""CRUD operations for the database, specfically for the User models."""
+"""CRUD operations for the database, specifically for the User models."""
 
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
@@ -43,12 +43,12 @@ def authenticate(*, session: Session, token_credentials: str) -> Users | None:
     ).first():
         return user
 
-    user = UserCreate(
+    user_in = UserCreate(
         email=idinfo["email"],
         full_name=idinfo.get("given_name") or idinfo["email"].split("@")[0],
         picture=idinfo.get("picture"),
         google_sub=idinfo["sub"],
-        is_active=False,  # TODO: Remove later on when we are fine with adding mroe users to the project.
+        is_active=False,  # TODO: Remove later on when we are fine with adding more users to the project.
     )
 
-    return create_user(session=session, user=user)
+    return create_user(session=session, user=user_in)
