@@ -15,7 +15,6 @@ services:
       - --accesslog
       # Enable the Traefik log, for configurations and errors
       - --log
-
   db:
     image: postgres:18
     healthcheck:
@@ -47,7 +46,6 @@ services:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/app
       SENTRY_DSN: ${SENTRY_DSN:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Variable not set}
-
 
       # S3
       S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
@@ -82,6 +80,12 @@ services:
       # Route HTTP traffic for this domain
       - traefik.http.routers.backend-http.rule=Host(`${DOMAIN:-localhost}`)
       - traefik.http.routers.backend-http.entrypoints=http
+      # Setting middleware for rate limiter
+      - traefik.http.routers.backend-http.middlewares=test-ratelimit
+      # Rate limiter
+      - "traefik.http.middlewares.test-ratelimit.ratelimit.average=100"
+      - "traefik.http.middlewares.test-ratelimit.ratelimit.period=60s"
+      - traefik.http.middlewares.test-ratelimit.ratelimit.burst=60
 
 volumes:
   app-db-data:

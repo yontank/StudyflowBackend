@@ -45,6 +45,8 @@ services:
       - traefik.http.routers.backend-https.rule=Host(`${DOMAIN:?Variable not set}`)
       - traefik.http.routers.backend-https.entrypoints=https
       - traefik.http.routers.backend-https.tls=true
+      # Rate limiter middleware
+      - traefik.http.routers.backend-https.middlewares=test-ratelimit
       # Use the Let's Encrypt resolver
       - traefik.http.routers.backend-https.tls.certresolver=le
 
