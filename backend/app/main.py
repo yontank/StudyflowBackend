@@ -32,7 +32,10 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
 app = FastAPI(
     title=settings.PROJECT_NAME,
     lifespan=lifespan,
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    # Docs (/docs, /redoc, openapi.json) only in development; None disables all three.
+    openapi_url=f"{settings.API_V1_STR}/openapi.json"
+    if settings.FASTAPI_ENV == "development"
+    else None,
     generate_unique_id_function=custom_generate_unique_id,
 )
 
