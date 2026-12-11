@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException
 from sqlmodel import col, func, select
 
 from app.api.deps import CurrentUser, SessionDep
@@ -15,18 +15,15 @@ from app.models import (
     Exam,
     ExamQuestion,
 )
-from app.services.ratelimiter import DEFAULT_TIME, limiter
 
 router = APIRouter(tags=["courses"], prefix="/courses")
 
 
 # get courses
 @router.get("/", response_model=CoursesPublic)
-@limiter.limit(limit_value=DEFAULT_TIME)
 def get_courses(
-    request: Request,
     session: SessionDep,
-    user: CurrentUser,
+    _: CurrentUser,
     skip: int = 0,
     limit: int = 100,
 ) -> CoursesPublic:
@@ -54,9 +51,7 @@ def get_courses(
 
 # delete course
 @router.delete("/{course_id}", response_model=CoursePublic)
-@limiter.limit(limit_value=DEFAULT_TIME)
 def delete_course(
-    request: Request,
     course_id: uuid.UUID,
     session: SessionDep,
     current_user: CurrentUser,
@@ -79,9 +74,7 @@ def delete_course(
 
 # Create course
 @router.post("/", response_model=CoursePublic)
-@limiter.limit(limit_value=DEFAULT_TIME)
 def create_course(
-    request: Request,
     course: CourseCreate,
     session: SessionDep,
     current_user: CurrentUser,
@@ -101,9 +94,7 @@ def create_course(
 
 
 @router.get("/{course_id}", response_model=CourseDashboard)
-@limiter.limit(limit_value=DEFAULT_TIME)
 def get_course(
-    request: Request,
     course_id: uuid.UUID,
     session: SessionDep,
     user: CurrentUser,

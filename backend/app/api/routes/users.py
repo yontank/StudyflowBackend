@@ -3,7 +3,7 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import col, func, select
 
 from app.api.deps import (
@@ -17,7 +17,6 @@ from app.models import (
     Users,
     UsersPublic,
 )
-from app.services.ratelimiter import DEFAULT_TIME, limiter
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -27,10 +26,7 @@ router = APIRouter(prefix="/users", tags=["users"])
     dependencies=[Depends(get_current_active_superuser)],
     response_model=UsersPublic,
 )
-@limiter.limit(limit_value=DEFAULT_TIME)
-def read_users(
-    request: Request, session: SessionDep, skip: int = 0, limit: int = 100
-) -> Any:
+def read_users(session: SessionDep, skip: int = 0, limit: int = 100) -> Any:
     """Retrieve users."""
     count_statement = select(func.count()).select_from(Users)
     count = session.exec(count_statement).one()
@@ -48,17 +44,13 @@ def read_users(
 
 
 @router.get("/me", response_model=UserPublic)
-@limiter.limit(limit_value=DEFAULT_TIME)
-def read_user_me(request: Request, current_user: CurrentUser) -> Any:
+def read_user_me(current_user: CurrentUser) -> Any:
     """Get current logged user."""
     return current_user
 
 
 @router.delete("/me", response_model=Message)
-@limiter.limit(limit_value=DEFAULT_TIME)
-def delete_user_me(
-    request: Request, session: SessionDep, current_user: CurrentUser
-) -> Any:
+def delete_user_me(session: SessionDep, current_user: CurrentUser) -> Any:
     """
     Delete own user.
 
@@ -75,9 +67,7 @@ def delete_user_me(
 
 
 @router.get("/{user_id}", response_model=UserPublic)
-@limiter.limit(limit_value=DEFAULT_TIME)
 def read_user_by_id(
-    request: Request,
     user_id: uuid.UUID,
     session: SessionDep,
     current_user: CurrentUser,
@@ -99,9 +89,7 @@ def read_user_by_id(
 @router.delete(
     "/{user_id}", dependencies=[Depends(get_current_active_superuser)]
 )
-@limiter.limit(limit_value=DEFAULT_TIME)
 def delete_user(
-    request: Request,
     session: SessionDep,
     current_user: CurrentUser,
     user_id: uuid.UUID,

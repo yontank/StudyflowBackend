@@ -10,7 +10,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Final
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException
 from fsrs import Card as fsrsCard
 from fsrs import Rating
 from pydantic import HttpUrl
@@ -20,7 +20,6 @@ from sqlmodel import col, select
 from app.api.deps import CurrentUser, S3Dep, SessionDep
 from app.models import (
     Card,
-    CardPublic,
     Course,
     Exam,
     ExamQuestion,
@@ -30,7 +29,6 @@ from app.models import (
 )
 from app.models import ReviewLog as dbReviewLog
 from app.services.fsrs import rate_card
-from app.services.ratelimiter import DEFAULT_TIME, limiter
 
 router = APIRouter(tags=["questions"], prefix="/questions")
 
@@ -42,9 +40,7 @@ NEW_SLOTS: Final[int] = 2
 
 
 @router.get("/due", response_model=ExamQuestionS3Responses)
-@limiter.limit(limit_value=DEFAULT_TIME)
 def get_due_questions(
-    request: Request,
     course_id: uuid.UUID,
     current_user: CurrentUser,
     session: SessionDep,
@@ -123,9 +119,7 @@ def get_due_questions(
 
 
 @router.post("/{question_id}/review", response_model=Message)
-@limiter.limit(limit_value=DEFAULT_TIME)
 def review_question(
-    request: Request,
     question_id: uuid.UUID,
     rating: Rating,
     current_user: CurrentUser,

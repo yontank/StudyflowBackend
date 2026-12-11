@@ -22,7 +22,6 @@ dependencies = [
     "google-auth[requests]>=2.63.1",
     "fsrs>=6.3.4",
     "boto3>=1.44.18",
-    "slowapi>=0.1.10",
 ]
 
 [dependency-groups]

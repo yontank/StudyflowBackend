@@ -10,7 +10,6 @@ from starlette.middleware.cors import CORSMiddleware
 
 from app.api.main import api_router
 from app.core.config import settings
-from app.services.ratelimiter import limiter_init
 from app.services.s3 import get_s3_service
 
 
@@ -44,6 +43,5 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-limiter_init(app)
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
