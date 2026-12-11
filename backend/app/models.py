@@ -1,16 +1,40 @@
 """Create Models for Endpoints Return Types."""
 
+import enum
 import uuid
 from datetime import UTC, datetime
 
-from pydantic import EmailStr
+from fsrs import Rating, State
+from pydantic import EmailStr, HttpUrl, PositiveInt
 from sqlalchemy import DateTime
-from sqlmodel import Field, SQLModel
+from sqlmodel import (
+    Column,
+    Enum,
+    Field,
+    Relationship,
+    SQLModel,
+    UniqueConstraint,
+)
 
 
 def get_datetime_utc() -> datetime:
     """Return the current datetime, timezoned UTC."""
     return datetime.now(UTC)
+
+
+class BaseTableMixin(SQLModel):
+    """Base information that will show on every SQL Table."""
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    created_at: datetime | None = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+    updated_at: datetime | None = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),  # type: ignore
+        sa_column_kwargs={"onupdate": get_datetime_utc},
+    )
 
 
 # Shared properties
@@ -32,6 +56,8 @@ class UserCreate(UserBase):
     Used internally only, after a user was verified.
     """
 
+    google_sub: str = Field(unique=True, max_length=255)
+
 
 # TODO: We need to register later on.
 # class UserRegister(SQLModel):
@@ -40,7 +66,7 @@ class UserCreate(UserBase):
 #     full_name: str | None = Field(default=None, max_length=255)
 
 
-class User(UserBase, table=True):
+class Users(UserBase, table=True):
     """User Table in the DB."""
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
@@ -49,6 +75,10 @@ class User(UserBase, table=True):
         sa_type=DateTime(timezone=True),  # type: ignore
     )
     google_sub: str = Field(unique=True, max_length=255)
+
+    cards: list[Card] = Relationship(
+        back_populates="user", cascade_delete=True, passive_deletes=True
+    )
 
 
 # Properties to return via API, id is always required
@@ -86,3 +116,198 @@ class TokenPayload(SQLModel):
     """Simple Contents of JWT token."""
 
     sub: str | None = None
+
+
+# Courses #
+class CourseBase(SQLModel):
+    """Base information from Course model."""
+
+    name: str = Field()
+    # TODO: Code regex isnt working and regex is returning errors..
+    code: str = Field(max_length=6, min_length=6)
+    professor_name: str = Field()
+
+
+class Course(CourseBase, BaseTableMixin, table=True):
+    """Course Table."""
+
+    exams: list[Exam] = Relationship(
+        back_populates="course", cascade_delete=True, passive_deletes=True
+    )
+
+
+class CourseCreate(CourseBase):
+    """Course Creation Model."""
+
+    pass
+
+
+class CoursePublic(CourseBase):
+    """Return model for a single course via Restful API."""
+
+    id: uuid.UUID
+    created_at: datetime | None = None
+    exams_amount: int = Field(default=0, ge=0)
+
+
+class CoursesPublic(SQLModel):
+    """Return A List of courses via restful API."""
+
+    data: list[CoursePublic]
+    count: int
+
+
+# Exams #
+class Semester(enum.StrEnum):
+    A = "a"
+    B = "b"
+    C = "c"
+
+
+class ExamBase(SQLModel):
+    """Base Exam Information for API or Table."""
+
+    name: str = Field(max_length=255)
+    semester: Semester = Field(sa_column=Column(Enum(Semester)))
+    moed: str = Field(max_length=10)
+    year: PositiveInt = Field(gt=1900)
+    # TODO: Do we also need to add file exams?
+
+
+class Exam(ExamBase, BaseTableMixin, table=True):
+    """Exam Table."""
+
+    # Course Relationship
+    course_id: uuid.UUID = Field(
+        foreign_key="course.id", ondelete="CASCADE", index=True
+    )
+    course: Course = Relationship(back_populates="exams")
+
+    # ExamQuestion Relationship
+    questions: list[ExamQuestion] = Relationship(
+        back_populates="exam", cascade_delete=True, passive_deletes=True
+    )
+
+
+class ExamQuestionBase(SQLModel):
+    question: PositiveInt = Field()
+    sub_question: PositiveInt = Field(default=1)
+
+    question_key: str = Field()
+    answer_key: str = Field()
+
+
+class ExamQuestionS3Response(SQLModel):
+    # The ExamQuestion's id: the client sends it back to rate the question.
+    id: uuid.UUID
+    question: PositiveInt = Field()
+    sub_question: PositiveInt = Field(default=1)
+
+    question_url: HttpUrl = Field()
+    answer_url: HttpUrl = Field()
+
+
+class ExamQuestionS3Responses(SQLModel):
+    data: list[ExamQuestionS3Response]
+    count: int
+
+
+class ExamQuestion(ExamQuestionBase, BaseTableMixin, table=True):
+    """Exam Question Table."""
+
+    exam_id: uuid.UUID = Field(
+        foreign_key="exam.id", ondelete="CASCADE", index=True
+    )
+    exam: Exam = Relationship(back_populates="questions")
+
+    # One question can have many cards, but a card can only have one question
+    # Unique contrained by user id and question_id considering the same user can only have 1 card per question.
+    cards: list[Card] = Relationship(
+        back_populates="question", cascade_delete=True, passive_deletes=True
+    )
+
+
+# Cards #
+class CardBase(SQLModel):
+    state: State = Field()
+    step: int | None = Field(default=None, ge=0)
+    stability: float | None = Field(default=None)
+    difficulty: float | None = Field(default=None)
+    due: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))  # type: ignore
+    last_reviewed: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
+
+
+class Card(CardBase, table=True):
+    """Card Table."""
+
+    # Unique constraint to ensure that a user can only have one card per question.
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "question_id", name="uq_card_user_question"
+        ),
+    )
+
+    # None until the card is first saved; the database assigns it.
+    id: int | None = Field(default=None, primary_key=True)
+
+    # User One to many relationship
+    # No separate index: user_id leads uq_card_user_question, which covers it.
+    user_id: uuid.UUID = Field(foreign_key="users.id", ondelete="CASCADE")
+    user: Users = Relationship(back_populates="cards")
+    reviews: list[ReviewLog] = Relationship(
+        back_populates="card", cascade_delete=True, passive_deletes=True
+    )
+
+    question_id: uuid.UUID = Field(
+        foreign_key="examquestion.id", ondelete="CASCADE", index=True
+    )
+    question: ExamQuestion = Relationship(back_populates="cards")
+
+
+class CardPublic(SQLModel):
+    """
+    Return model for a single card via Restful API.
+
+    Has no id: clients refer to a card by its question's id.
+    """
+
+
+class CardsPublic(SQLModel):
+    """Return A List of cards via restful API."""
+
+    data: list[CardPublic]
+    count: int
+
+
+# Review Logs #
+class ReviewLogBase(SQLModel):
+    """Base Review Information for API or Table."""
+
+    rating: Rating = Field()
+    review_datetime: datetime = Field()
+    review_duration: int | None = Field()
+
+
+class ReviewLog(ReviewLogBase, BaseTableMixin, table=True):
+    """Log review information table"""
+
+    card_id: int = Field(foreign_key="card.id", ondelete="CASCADE", index=True)
+    card: Card = Relationship(back_populates="reviews")
+
+
+############## API MODELS ##############
+
+
+class CourseDashboard(SQLModel):
+    "Dashboard information at /courses/{cid}"
+
+    total_cards_due: int = Field(ge=0)
+    session_cards_due: int = Field(ge=0)
+
+
+class PracticeDashboard(SQLModel):
+    exam: ExamBase
+    questions: ExamQuestionS3Responses

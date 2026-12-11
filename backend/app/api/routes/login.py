@@ -3,7 +3,7 @@
 from datetime import timedelta
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app import crud
@@ -11,6 +11,7 @@ from app.api.deps import CurrentUser, SessionDep
 from app.core import security
 from app.core.config import settings
 from app.models import Token, UserPublic
+from app.services.ratelimiter import DEFAULT_TIME, limiter
 
 router = APIRouter(tags=["login"])
 
@@ -24,7 +25,9 @@ GoogleTokenDep = Annotated[
 
 
 @router.post("/login/access-token")
+@limiter.limit(limit_value=DEFAULT_TIME)
 def login_access_token(
+    request: Request,
     session: SessionDep,
     google_token: GoogleTokenDep,
 ) -> Token:
@@ -36,7 +39,7 @@ def login_access_token(
         session=session, token_credentials=google_token.credentials
     )
     if not user:
-        raise HTTPException(status_code=401, detail="Incorrect email")
+        raise HTTPException(status_code=400, detail="Incorrect email")
     elif not user.is_active:
         raise HTTPException(status_code=400, detail="Inactive user")
     access_token_expires = timedelta(
@@ -47,4 +50,3 @@ def login_access_token(
             user.id, expires_delta=access_token_expires
         )
     )
-

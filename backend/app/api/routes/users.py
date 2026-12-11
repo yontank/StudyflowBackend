@@ -3,7 +3,7 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlmodel import col, func, select
 
 from app.api.deps import (
@@ -13,10 +13,11 @@ from app.api.deps import (
 )
 from app.models import (
     Message,
-    User,
     UserPublic,
+    Users,
     UsersPublic,
 )
+from app.services.ratelimiter import DEFAULT_TIME, limiter
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -26,14 +27,17 @@ router = APIRouter(prefix="/users", tags=["users"])
     dependencies=[Depends(get_current_active_superuser)],
     response_model=UsersPublic,
 )
-def read_users(session: SessionDep, skip: int = 0, limit: int = 100) -> Any:
+@limiter.limit(limit_value=DEFAULT_TIME)
+def read_users(
+    request: Request, session: SessionDep, skip: int = 0, limit: int = 100
+) -> Any:
     """Retrieve users."""
-    count_statement = select(func.count()).select_from(User)
+    count_statement = select(func.count()).select_from(Users)
     count = session.exec(count_statement).one()
 
     statement = (
-        select(User)
-        .order_by(col(User.created_at).desc())
+        select(Users)
+        .order_by(col(Users.created_at).desc())
         .offset(skip)
         .limit(limit)
     )
@@ -44,13 +48,17 @@ def read_users(session: SessionDep, skip: int = 0, limit: int = 100) -> Any:
 
 
 @router.get("/me", response_model=UserPublic)
-def read_user_me(current_user: CurrentUser) -> Any:
+@limiter.limit(limit_value=DEFAULT_TIME)
+def read_user_me(request: Request, current_user: CurrentUser) -> Any:
     """Get current logged user."""
     return current_user
 
 
 @router.delete("/me", response_model=Message)
-def delete_user_me(session: SessionDep, current_user: CurrentUser) -> Any:
+@limiter.limit(limit_value=DEFAULT_TIME)
+def delete_user_me(
+    request: Request, session: SessionDep, current_user: CurrentUser
+) -> Any:
     """
     Delete own user.
 
@@ -67,11 +75,15 @@ def delete_user_me(session: SessionDep, current_user: CurrentUser) -> Any:
 
 
 @router.get("/{user_id}", response_model=UserPublic)
+@limiter.limit(limit_value=DEFAULT_TIME)
 def read_user_by_id(
-    user_id: uuid.UUID, session: SessionDep, current_user: CurrentUser
+    request: Request,
+    user_id: uuid.UUID,
+    session: SessionDep,
+    current_user: CurrentUser,
 ) -> Any:
     """Get a specific user by id."""
-    user = session.get(User, user_id)
+    user = session.get(Users, user_id)
     if user == current_user:
         return user
     if not current_user.is_superuser:
@@ -87,11 +99,15 @@ def read_user_by_id(
 @router.delete(
     "/{user_id}", dependencies=[Depends(get_current_active_superuser)]
 )
+@limiter.limit(limit_value=DEFAULT_TIME)
 def delete_user(
-    session: SessionDep, current_user: CurrentUser, user_id: uuid.UUID
+    request: Request,
+    session: SessionDep,
+    current_user: CurrentUser,
+    user_id: uuid.UUID,
 ) -> Message:
     """Delete a user."""
-    user = session.get(User, user_id)
+    user = session.get(Users, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     if user == current_user:
