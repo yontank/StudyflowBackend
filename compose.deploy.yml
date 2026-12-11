@@ -1,5 +1,4 @@
 services:
-
   proxy:
     restart: always
     ports:
@@ -34,20 +33,13 @@ services:
   db:
     restart: always
 
-  adminer:
-    restart: always
-    labels:
-      # Route HTTPS traffic for the Adminer subdomain
-      - traefik.http.routers.adminer-https.rule=Host(`adminer.${DOMAIN:?Variable not set}`)
-      - traefik.http.routers.adminer-https.entrypoints=https
-      - traefik.http.routers.adminer-https.tls=true
-      # Use the Let's Encrypt resolver
-      - traefik.http.routers.adminer-https.tls.certresolver=le
-
   backend:
     restart: always
     environment:
-      FRONTEND_HOST: https://${DOMAIN:?Variable not set}
+      FRONTEND_HOST: ${FRONTEND_HOST:?Variable not set}
+      # Required on AWS: the bucket name (names are global, so pick your own) and its region
+      S3_BUCKET: ${S3_BUCKET:?Variable not set}
+      S3_REGION: ${S3_REGION:?Variable not set}
     labels:
       # Route HTTPS traffic for this domain
       - traefik.http.routers.backend-https.rule=Host(`${DOMAIN:?Variable not set}`)

@@ -4,17 +4,29 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core.security import validate_google_oauth2_token
-from app.models import User
+from app.models import UserCreate, Users
 
 
-def get_user_by_email(*, session: Session, email: str) -> User | None:
+def get_user_by_email(*, session: Session, email: str) -> Users | None:
     """Return a user by email from the db."""
-    statement = select(User).where(User.email == email)
+    statement = select(Users).where(Users.email == email)
     session_user = session.exec(statement).first()
     return session_user
 
 
-def authenticate(*, session: Session, token_credentials: str) -> User | None:
+def create_user(*, session: Session, user: UserCreate) -> Users | None:
+    db_obj = Users.model_validate(user)
+    try:
+        session.add(db_obj)
+        session.commit()
+        session.refresh(db_obj)
+        return db_obj
+    except IntegrityError:
+        session.rollback()
+        return None
+
+
+def authenticate(*, session: Session, token_credentials: str) -> Users | None:
     """
     Authenticate a Google user, creating their account on first login.
 
@@ -27,24 +39,16 @@ def authenticate(*, session: Session, token_credentials: str) -> User | None:
         return None
 
     if user := session.exec(
-        select(User).where(User.google_sub == idinfo["sub"])
+        select(Users).where(Users.google_sub == idinfo["sub"])
     ).first():
         return user
 
-    # First login: create the account from the verified token only
-    user = User(
+    user = UserCreate(
         email=idinfo["email"],
         full_name=idinfo.get("given_name") or idinfo["email"].split("@")[0],
         picture=idinfo.get("picture"),
         google_sub=idinfo["sub"],
+        is_active=False,  # TODO: Remove later on when we are fine with adding mroe users to the project.
     )
 
-    session.add(user)
-    try:
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        return None
-
-    session.refresh(user)
-    return user
+    return create_user(session=session, user=user)
