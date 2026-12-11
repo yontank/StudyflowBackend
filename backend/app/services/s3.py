@@ -43,12 +43,15 @@ class S3Service:
         self.bucket_name = bucket_name
 
     def ensure_bucket_exists(self) -> None:
-        """Checks if the bucket exists, if it doesnt send an error"""
+        """Check the bucket exists. Locally (RustFS) create it if missing; on AWS raise."""
         try:
             self.s3_client.head_bucket(Bucket=self.bucket_name)
         except ClientError as e:
+            if settings.s3_is_local and e.response["Error"]["Code"] == "404":
+                self.s3_client.create_bucket(Bucket=self.bucket_name)
+                return
             logger.exception("Error checking S3 bucket existence")
-            raise e
+            raise
 
     def upload_file(
         self, file: IO[bytes], content_type: str, file_key: str | None = None

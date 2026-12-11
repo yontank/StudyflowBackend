@@ -54,6 +54,11 @@ services:
       SMTP_HOST: "mailpit"
       SMTP_PORT: "1025"
       SMTP_TLS: "false"
+      # .env says localhost:9000 (for the host); in here that's the container itself.
+      # s3.localhost is the s3 service's alias, and browsers resolve it too, so presigned URLs work.
+      S3_ENDPOINT_URL: "http://s3.localhost:9000"
+    depends_on:
+      - s3
 
   mailpit:
     image: axllent/mailpit
