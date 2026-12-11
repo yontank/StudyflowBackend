@@ -6,6 +6,7 @@ and validates them.
 """
 
 import warnings
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import (
@@ -24,7 +25,8 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         # Use top level .env file (one level above ./backend/)
-        env_file="../.env",
+        # env_file="../.env",
+        env_file=Path(__file__).resolve().parents[3] / ".env",
         env_ignore_empty=True,
         extra="ignore",
     )
@@ -57,8 +59,25 @@ class Settings(BaseSettings):
     EMAILS_FROM_EMAIL: EmailStr | None = None
     EMAILS_FROM_NAME: str | None = None
 
+    # Google Authentication
     GOOGLE_CLIENT_ID: str
     GOOGLE_CLIENT_SECRET: str | None = None
+
+    # AWS S3 Settings
+    S3_ENDPOINT_URL: str | None = None
+    S3_ACCESS_KEY: str
+    S3_SECRET_KEY: str
+    S3_BUCKET: str = "exam-images"
+    S3_REGION: str | None = None # Prod only
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def s3_is_local(self) -> bool:
+        """True for a local S3 server (RustFS), which needs a custom endpoint.
+
+        On AWS no endpoint is set: boto3 finds AWS's own address from the region.
+        """
+        return bool(self.S3_ENDPOINT_URL)
 
     @model_validator(mode="after")
     def _set_default_emails_from(self) -> Self:
