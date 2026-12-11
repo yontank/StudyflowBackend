@@ -8,7 +8,6 @@
   "runServices": [
     "db",
     "mailpit",
-    "adminer",
     "backend",
     "s3"
   ],

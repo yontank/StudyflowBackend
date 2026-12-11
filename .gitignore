@@ -10,3 +10,4 @@ backend/app/frontend/
 .venv
 
 .ruff_cache
+.vscode
