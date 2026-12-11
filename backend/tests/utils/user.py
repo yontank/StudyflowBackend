@@ -1,49 +1,80 @@
+import random
+import string
+from datetime import timedelta
+from uuid import uuid4
+
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from psycopg import IntegrityError
+from sqlmodel import Session, select
 
 from app import crud
-from app.core.config import settings
-from app.models import User, UserCreate, UserUpdate
-from tests.utils.utils import random_email, random_lower_string
+from app.core.security import create_access_token
+from app.models import UserCreate, Users
+from tests.utils.utils import random_email
+
+
+def random_str():
+    return "".join(random.choices(string.ascii_uppercase + string.digits, k=10))
 
 
 def user_authentication_headers(
-    *, client: TestClient, email: str, password: str
+    *, email: str, session: Session
 ) -> dict[str, str]:
-    data = {"username": email, "password": password}
 
-    r = client.post(f"{settings.API_V1_STR}/login/access-token", data=data)
-    response = r.json()
-    auth_token = response["access_token"]
+    # r = client.post(f"{settings.API_V1_STR}/login/access-token", data=data)
+    user = session.exec(select(Users).where(Users.email == email)).one_or_none()
+
+    if not user:
+        raise LookupError("User not found")
+
+    auth_token = create_access_token(user.id, timedelta(minutes=15))
     headers = {"Authorization": f"Bearer {auth_token}"}
     return headers
 
 
-def create_random_user(db: Session) -> User:
-    email = random_email()
-    password = random_lower_string()
-    user_in = UserCreate(email=email, password=password)
-    user = crud.create_user(session=db, user_create=user_in)
-    return user
+def create_random_user_stub(
+    is_active: bool | None = None,
+    is_superuser: bool | None = None,
+    email: str | None = None,
+) -> UserCreate:
+    random_sub = str(uuid4())
+
+    if not email:
+        email = random_email()
+
+    obj = UserCreate(google_sub=random_sub, email=email, full_name=random_str())
+
+    if is_active is not None:
+        obj.is_active = is_active
+
+    if is_superuser is not None:
+        obj.is_superuser = is_superuser
+
+    return obj
+
+
+def create_random_user(session: Session, email: str | None = None) -> Users:
+    random_sub = str(uuid4())
+    if not email:
+        email = random_email()
+    random_user = UserCreate(
+        google_sub=random_sub, email=email, full_name=random_str()
+    )
+    if user := crud.create_user(session=session, user=random_user):
+        return user
+    raise IntegrityError("what are the odds, created a user with existing uuid.")
 
 
 def authentication_token_from_email(
-    *, client: TestClient, email: str, db: Session
+    *, email: str, db: Session
 ) -> dict[str, str]:
     """
     Return a valid token for the user with given email.
 
     If the user doesn't exist it is created first.
     """
-    password = random_lower_string()
     user = crud.get_user_by_email(session=db, email=email)
     if not user:
-        user_in_create = UserCreate(email=email, password=password)
-        user = crud.create_user(session=db, user_create=user_in_create)
-    else:
-        user_in_update = UserUpdate(password=password)
-        if not user.id:
-            raise Exception("User id not set")
-        user = crud.update_user(session=db, db_user=user, user_in=user_in_update)
+        user = create_random_user(session=db, email=email)
 
-    return user_authentication_headers(client=client, email=email, password=password)
+    return user_authentication_headers(email=email, session=db)
