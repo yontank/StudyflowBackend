@@ -27,20 +27,15 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest<10.0.0,>=7.4.3",
-    "mypy<3.0.0,>=1.8.0",
-    "ty>=0.0.25",
     "ruff<1.0.0,>=0.2.2",
     "coverage<8.0.0,>=7.4.3",
     "boto3-stubs[s3]>=1.44.18",
+    "pyright>=1.1.414",
 ]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
-
-[tool.mypy]
-strict = true
-exclude = ["venv", ".venv", "alembic"]
 
 [tool.ruff]
 target-version = "py314"
@@ -58,13 +53,36 @@ select = [
     "UP",  # pyupgrade
     "ARG001", # unused arguments in functions
     "T201",   # print statements are not allowed
+    "ANN2",   # missing return type annotations (pyright doesn't check these)
+    "A",    # flake8-builtins
+    "D",    # pydocstyle (flake8-docstrings)
+    "G",    # flake8-logging-format
+    "N",    # pep8-naming
+    "PT",   # flake8-pytest-style
+    "SIM",  # flake8-simplify
 ]
 ignore = [
-    "E501",  # line too long, handled by black
+    "E501",  # line too long, handled by ruff format
     "B008",  # do not perform function calls in argument defaults
     "W191",  # indentation contains tabs
     "B904",  # Allow raising exceptions without from e, for HTTPException
+    "D100",  # module docstrings
+    "D104",  # package (__init__.py) docstrings
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# Return types and docstrings are only required in app code; test names
+# say what they check.
+"tests/**" = ["ANN2", "D"]
+"scripts/**" = ["ANN2"]
+
+[tool.ruff.lint.pydocstyle]
+# Same default as flake8-docstrings.
+convention = "pep257"
+
+[tool.ruff.lint.flake8-builtins]
+# Model fields like `User.id` are attributes, not real shadowing of id()
+ignorelist = ["id"]
 
 [tool.ruff.lint.pyupgrade]
 # Preserve types, even if a file imports `from __future__ import annotations`.
@@ -80,9 +98,6 @@ sort = "-Cover"
 
 [tool.coverage.html]
 show_contexts = true
-
-[tool.ty.terminal]
-error-on-warning = true
 
 [tool.fastapi]
 entrypoint = "app.main:app"

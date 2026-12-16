@@ -147,7 +147,7 @@ def review_question(
     rating: Rating,
     current_user: CurrentUser,
     session: SessionDep,
-):
+) -> Message:
     """
     Save the user's rating for a question and schedule its next review.
 

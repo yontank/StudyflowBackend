@@ -59,13 +59,6 @@ class UserCreate(UserBase):
     google_sub: str = Field(unique=True, max_length=255)
 
 
-# TODO: We need to register later on.
-# class UserRegister(SQLModel):
-#     email: EmailStr = Field(max_length=255)
-#     picture: HttpUrl | None = Field(default=None, max_length=255)
-#     full_name: str | None = Field(default=None, max_length=255)
-
-
 class Users(UserBase, table=True):
     """User Table in the DB."""
 
@@ -158,6 +151,8 @@ class CoursesPublic(SQLModel):
 
 # Exams #
 class Semester(enum.StrEnum):
+    """Semester an exam was held in: A, B or C."""
+
     A = "a"
     B = "b"
     C = "c"
@@ -170,7 +165,6 @@ class ExamBase(SQLModel):
     semester: Semester = Field(sa_column=Column(Enum(Semester)))
     moed: str = Field(max_length=10)
     year: PositiveInt = Field(gt=1900)
-    # TODO: Do we also need to add file exams?
 
 
 class Exam(ExamBase, BaseTableMixin, table=True):
@@ -190,18 +184,34 @@ class Exam(ExamBase, BaseTableMixin, table=True):
 
 # Exam Groups
 class ExamGroupsBase(SQLModel):
+    """Base Question Group information for API or Table."""
+
     group_name: str = Field(min_length=1)
 
 
 class ExamGroupsPublic(ExamGroupsBase):
+    """Return model for a single question group via Restful API."""
+
     id: uuid.UUID
 
 
 class ExamGroups(BaseTableMixin, ExamGroupsBase, table=True):
+    """
+    Question Group Table.
+
+    Groups a course's questions by type, so users can practise one type.
+    """
+
     questions: list[ExamQuestion] = Relationship(back_populates="group")
 
 
 class ExamQuestionBase(SQLModel):
+    """
+    Base Exam Question information for API or Table.
+
+    Its number in the exam, and the S3 keys of its question and answer.
+    """
+
     question: PositiveInt = Field()
     sub_question: PositiveInt = Field(default=1)
 
@@ -210,6 +220,13 @@ class ExamQuestionBase(SQLModel):
 
 
 class ExamQuestionS3Response(SQLModel):
+    """
+    Return model for a single question to practise via Restful API.
+
+    Has presigned S3 URLs for the question and answer, its hints, and
+    exam details for badges.
+    """
+
     # The ExamQuestion's id: the client sends it back to rate the question.
     id: uuid.UUID
     question: PositiveInt = Field()
@@ -228,6 +245,8 @@ class ExamQuestionS3Response(SQLModel):
 
 
 class ExamQuestionS3Responses(SQLModel):
+    """Return A List of questions to practise via restful API."""
+
     data: list[ExamQuestionS3Response]
     count: int
 
@@ -262,6 +281,8 @@ class ExamQuestion(ExamQuestionBase, BaseTableMixin, table=True):
 
 # Cards #
 class CardBase(SQLModel):
+    """Base FSRS scheduling state of a card, for API or Table."""
+
     state: State = Field()
     step: int | None = Field(default=None, ge=0)
     stability: float | None = Field(default=None)
@@ -325,7 +346,7 @@ class ReviewLogBase(SQLModel):
 
 
 class ReviewLog(ReviewLogBase, BaseTableMixin, table=True):
-    """Log review information table"""
+    """Log review information table."""
 
     card_id: int = Field(foreign_key="card.id", ondelete="CASCADE", index=True)
     card: Card = Relationship(back_populates="reviews")
@@ -333,15 +354,21 @@ class ReviewLog(ReviewLogBase, BaseTableMixin, table=True):
 
 # Exam Hints
 class ExamHintsBase(SQLModel):
+    """Base Hint information: its text and level (lowest shown first)."""
+
     hint: str = Field(min_length=1)
     level: PositiveInt
 
 
 class ExamHintsPublic(ExamHintsBase):
+    """Return model for a single hint via Restful API."""
+
     pass
 
 
 class ExamHints(ExamHintsBase, BaseTableMixin, table=True):
+    """Exam Hint Table: hints for one exam question."""
+
     question_id: uuid.UUID = Field(
         foreign_key="examquestion.id", ondelete="CASCADE", index=True
     )
@@ -352,12 +379,14 @@ class ExamHints(ExamHintsBase, BaseTableMixin, table=True):
 
 
 class CourseDashboard(SQLModel):
-    "Dashboard information at /courses/{cid}"
+    """Dashboard information at /courses/{cid}."""
 
     total_cards_due: int = Field(ge=0)
     session_cards_due: int = Field(ge=0)
 
 
 class PracticeDashboard(SQLModel):
+    """Practice page information: an exam and its questions."""
+
     exam: ExamBase
     questions: ExamQuestionS3Responses

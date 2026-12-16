@@ -46,7 +46,7 @@ def normal_user_token_headers(db: Session) -> dict[str, str]:
 # Courses
 
 
-@pytest.fixture()
+@pytest.fixture
 def random_course(db: Session):
     name, prof_name, code = create_random_course_stub()
 

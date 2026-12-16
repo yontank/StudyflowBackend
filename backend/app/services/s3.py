@@ -20,7 +20,12 @@ class S3Service:
     one instance is created at app startup and cached by `get_s3_service()`.
     """
 
-    def __init__(self, bucket_name: str):
+    def __init__(self, bucket_name: str) -> None:
+        """
+        Return S3 Service connected to the bucket.
+
+        Main operations are adding, removing, or getting URLs to objects.
+        """
         # A client (not a resource), because one instance is shared across threads:
         # boto3 clients are thread-safe, resources are not.
         if settings.s3_is_local:
@@ -47,7 +52,8 @@ class S3Service:
         try:
             self.s3_client.head_bucket(Bucket=self.bucket_name)
         except ClientError as e:
-            if settings.s3_is_local and e.response["Error"]["Code"] == "404":
+            error_code = ((e.response or {}).get("Error") or {}).get("Code")
+            if error_code == "404":
                 self.s3_client.create_bucket(Bucket=self.bucket_name)
                 return
             logger.exception("Error checking S3 bucket existence")

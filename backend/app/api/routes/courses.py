@@ -142,7 +142,12 @@ def get_course(
 @router.get("/{course_id}/groups", response_model=list[ExamGroupsPublic])
 def get_course_exam_question_groups(
     course_id: uuid.UUID, session: SessionDep, _: CurrentUser
-):
+) -> list[ExamGroupsPublic]:
+    """
+    Return All Question Groups existed for a specific course.
+
+    For example, Infi 2 might have 6 types of Question Groups.
+    """
     if not session.get(Course, course_id):
         raise HTTPException(404, "invalid course")
 

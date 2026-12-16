@@ -15,6 +15,7 @@ def get_user_by_email(*, session: Session, email: str) -> Users | None:
 
 
 def create_user(*, session: Session, user: UserCreate) -> Users | None:
+    """Create a user (without authentication!) after receiving a UserCreate."""
     db_obj = Users.model_validate(user)
     try:
         session.add(db_obj)
@@ -48,7 +49,7 @@ def authenticate(*, session: Session, token_credentials: str) -> Users | None:
         full_name=idinfo.get("given_name") or idinfo["email"].split("@")[0],
         picture=idinfo.get("picture"),
         google_sub=idinfo["sub"],
-        is_active=False,  # TODO: Remove later on when we are fine with adding more users to the project.
+        is_active=False,
     )
 
     return create_user(session=session, user=user_in)

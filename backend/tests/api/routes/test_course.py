@@ -31,7 +31,7 @@ def test_get_courses_not_authed(
 ):
     res = client.get(settings.API_V1_STR + "/courses/")
 
-    assert 401 == res.status_code
+    assert res.status_code == 401
 
 
 # Create: a superuser gets 200, a normal user gets 403, and an invalid code gives 422. The code test will fail today, which shows the bug.
