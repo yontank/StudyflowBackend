@@ -123,8 +123,7 @@ class CourseBase(SQLModel):
     """Base information from Course model."""
 
     name: str = Field()
-    # TODO: Code regex isnt working and regex is returning errors..
-    code: str = Field(max_length=6, min_length=6)
+    code: str = Field(schema_extra={"pattern": r"^\d{5}$"})
     professor_name: str = Field()
 
 
@@ -189,6 +188,19 @@ class Exam(ExamBase, BaseTableMixin, table=True):
     )
 
 
+# Exam Groups
+class ExamGroupsBase(SQLModel):
+    group_name: str = Field(min_length=1)
+
+
+class ExamGroupsPublic(ExamGroupsBase):
+    id: uuid.UUID
+
+
+class ExamGroups(BaseTableMixin, ExamGroupsBase, table=True):
+    questions: list[ExamQuestion] = Relationship(back_populates="group")
+
+
 class ExamQuestionBase(SQLModel):
     question: PositiveInt = Field()
     sub_question: PositiveInt = Field(default=1)
@@ -205,6 +217,14 @@ class ExamQuestionS3Response(SQLModel):
 
     question_url: HttpUrl = Field()
     answer_url: HttpUrl = Field()
+
+    hints: list[ExamHintsPublic] = Field(max_length=3)
+
+    # Exam metadata for badges
+
+    exam_year: PositiveInt
+    exam_semester: Semester
+    exam_moed: str = Field(max_length=10)
 
 
 class ExamQuestionS3Responses(SQLModel):
@@ -225,6 +245,19 @@ class ExamQuestion(ExamQuestionBase, BaseTableMixin, table=True):
     cards: list[Card] = Relationship(
         back_populates="question", cascade_delete=True, passive_deletes=True
     )
+
+    # Hints
+    hints: list[ExamHints] = Relationship(
+        back_populates="question", cascade_delete=True, passive_deletes=True
+    )
+    # Groups
+    group_id: uuid.UUID | None = Field(
+        default=None,
+        foreign_key="examgroups.id",
+        ondelete="SET NULL",
+        index=True,
+    )
+    group: ExamGroups | None = Relationship(back_populates="questions")
 
 
 # Cards #
@@ -296,6 +329,23 @@ class ReviewLog(ReviewLogBase, BaseTableMixin, table=True):
 
     card_id: int = Field(foreign_key="card.id", ondelete="CASCADE", index=True)
     card: Card = Relationship(back_populates="reviews")
+
+
+# Exam Hints
+class ExamHintsBase(SQLModel):
+    hint: str = Field(min_length=1)
+    level: PositiveInt
+
+
+class ExamHintsPublic(ExamHintsBase):
+    pass
+
+
+class ExamHints(ExamHintsBase, BaseTableMixin, table=True):
+    question_id: uuid.UUID = Field(
+        foreign_key="examquestion.id", ondelete="CASCADE", index=True
+    )
+    question: ExamQuestion = Relationship(back_populates="hints")
 
 
 ############## API MODELS ##############

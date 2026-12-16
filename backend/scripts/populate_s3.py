@@ -5,13 +5,16 @@ import uuid
 from logging import Logger
 from pathlib import Path
 
-from sqlmodel import select
+from sqlalchemy import exists
+from sqlmodel import col, delete, select
 
 from app.core.db import Session, engine
 from app.models import (
     Course,
     CourseBase,
     Exam,
+    ExamGroups,
+    ExamHints,
     ExamQuestion,
     Semester,
 )
@@ -28,6 +31,8 @@ Take a folder path with this expected layout:
 |  FOLDER[<course_name>]
 |   \
 |       course.json
+|       hints.json   (optional) {"<question stem>": ["hint 1", "hint 2", "hint 3"]}
+|       groups.json  (optional) [{"name", "description", "questions": ["<stem>", ...]}]
 |       FOLDER[<year><semester>-<moed(a1| a2 | b)>]
 |       \
          <course_name>-<courseyear><course_semester>-<course_moed>-q<question-number><subquestion-letter>.png
@@ -168,6 +173,69 @@ def read_courses(course_path: Path, session: Session):
 
         for subfolder in [f for f in course_path.iterdir() if f.is_dir()]:
             read_exams(subfolder, session, course.id)
+
+        read_hints(course_path, session)
+        read_groups(course_path, session, course.id)
+
+
+def question_by_key(session: Session, stem: str) -> ExamQuestion:
+    # The file stem is the question's S3 key; .one() fails on a stem that isn't loaded.
+    statement = select(ExamQuestion).where(ExamQuestion.question_key == stem)
+    return session.exec(statement).one()
+
+
+def read_hints(course_path: Path, session: Session) -> None:
+    """Load hints.json: 3 hints per question, saved with level 1-3 in order."""
+    path = course_path / "hints.json"
+    if not path.exists():
+        return
+
+    for stem, hints in json.loads(path.read_text(encoding="utf-8")).items():
+        question = question_by_key(session, stem)
+        # Replace the question's hints, so running the script again doesn't add duplicates.
+        session.exec(
+            delete(ExamHints).where(col(ExamHints.question_id) == question.id)
+        )
+        session.add_all(
+            ExamHints(hint=hint, level=level, question_id=question.id)
+            for level, hint in enumerate(hints, start=1)
+        )
+
+
+def read_groups(
+    course_path: Path, session: Session, course_id: uuid.UUID
+) -> None:
+    """Load groups.json: each question gets the group it's listed in."""
+    path = course_path / "groups.json"
+    if not path.exists():
+        return
+
+    # A group has no course of its own: the course's groups are the ones its questions point to.
+    course_groups = session.exec(
+        select(ExamGroups)
+        .join(ExamQuestion, col(ExamQuestion.group_id) == col(ExamGroups.id))
+        .join(Exam, col(Exam.id) == col(ExamQuestion.exam_id))
+        .where(Exam.course_id == course_id)
+        .distinct()
+    ).all()
+    groups = {group.group_name: group for group in course_groups}
+
+    for entry in json.loads(path.read_text(encoding="utf-8")):
+        group = groups.get(entry["name"])
+        if group is None:
+            group = ExamGroups(group_name=entry["name"])
+            session.add(group)
+            session.flush()  # the questions need the new group's id
+        for stem in entry["questions"]:
+            question_by_key(session, stem).group_id = group.id
+
+    # Groups no question points to anymore were renamed or removed from groups.json.
+    session.flush()
+    session.exec(
+        delete(ExamGroups).where(
+            ~exists().where(col(ExamQuestion.group_id) == col(ExamGroups.id))
+        )
+    )
 
 
 def main():

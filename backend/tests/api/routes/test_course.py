@@ -72,6 +72,16 @@ def test_create_course_as_superuser_but_invalid_values(
 
     assert res.status_code == 422
 
+    code = "123456"
+
+    data = {"name": name, "professor_name": prof_name, "code": code}
+    user_headers = get_superuser_token_headers(db)
+    res = client.post(
+        f"{settings.API_V1_STR}/courses/", headers=user_headers, json=data
+    )
+
+    assert res.status_code == 422, "code length needs to be 5."
+
 
 def test_create_course_as_superuser(db: Session, client: TestClient):
     name, prof_name, code = create_random_course_stub()

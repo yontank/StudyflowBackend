@@ -42,13 +42,18 @@ def validate_google_oauth2_token(
     """
     try:
         idinfo = id_token.verify_oauth2_token(
-            token_credentials, requests.Request(), settings.GOOGLE_CLIENT_ID
+            token_credentials,
+            requests.Request(),
+            settings.GOOGLE_CLIENT_ID,
+            clock_skew_in_seconds=10, #TODO: Remove later
         )
         if not idinfo.get("email_verified"):
+            logger.warning("Google token rejected: email not verified")
             return None
 
         return idinfo
-    except ValueError:
+    except ValueError as e:
+        logger.warning("Google token rejected: %s", e)
         return None
     except GoogleAuthError:
         logger.exception(

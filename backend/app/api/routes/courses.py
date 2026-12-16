@@ -13,6 +13,8 @@ from app.models import (
     CoursePublic,
     CoursesPublic,
     Exam,
+    ExamGroups,
+    ExamGroupsPublic,
     ExamQuestion,
 )
 
@@ -135,3 +137,24 @@ def get_course(
         total_cards_due=due_cards,
         session_cards_due=min(due_cards, QUESTIONS_LIMIT),
     )
+
+
+@router.get("/{course_id}/groups", response_model=list[ExamGroupsPublic])
+def get_course_exam_question_groups(
+    course_id: uuid.UUID, session: SessionDep, _: CurrentUser
+):
+    if not session.get(Course, course_id):
+        raise HTTPException(404, "invalid course")
+
+    statement = (
+        select(ExamGroups)
+        .join(ExamQuestion)
+        .join(Exam)
+        .join(Course)
+        .where(course_id == Course.id)
+        .distinct()
+    )
+
+    groups = session.exec(statement)
+
+    return [ExamGroupsPublic.model_validate(x) for x in groups]

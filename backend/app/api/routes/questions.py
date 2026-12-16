@@ -8,13 +8,14 @@ leave the server.
 
 import uuid
 from datetime import UTC, datetime
-from typing import Final
+from typing import Any, Final, cast
 
 from fastapi import APIRouter, HTTPException
 from fsrs import Card as fsrsCard
 from fsrs import Rating
 from pydantic import HttpUrl
 from sqlalchemy import and_
+from sqlalchemy.orm import QueryableAttribute, selectinload
 from sqlmodel import col, select
 
 from app.api.deps import CurrentUser, S3Dep, SessionDep
@@ -22,6 +23,8 @@ from app.models import (
     Card,
     Course,
     Exam,
+    ExamGroups,
+    ExamHintsPublic,
     ExamQuestion,
     ExamQuestionS3Response,
     ExamQuestionS3Responses,
@@ -45,6 +48,8 @@ def get_due_questions(
     current_user: CurrentUser,
     session: SessionDep,
     s3: S3Dep,
+    # Query Params,
+    group: uuid.UUID | None = None,
 ) -> ExamQuestionS3Responses:
     """
     Get the next questions to practise in a course.
@@ -58,10 +63,21 @@ def get_due_questions(
 
     # The course's questions, each with its exam attached.
     course_questions = (
-        select(ExamQuestion)
-        .join(Exam, col(Exam.id) == col(ExamQuestion.exam_id))
+        select(ExamQuestion, Exam)
+        .join(Exam)
         .where(Exam.course_id == course_id)
+        .options(
+            selectinload(cast(QueryableAttribute[Any], ExamQuestion.hints))
+        )
     )
+
+    # Filter the question via the given Query values
+    if group is not None:
+        if not session.get(ExamGroups, group):
+            raise HTTPException(404, "group doesn't exist")
+        course_questions = course_questions.where(
+            ExamQuestion.group_id == group
+        )
 
     # Match only this user's card. It's in the ON clause, not the WHERE, so a
     # question with no card from this user stays in as a new question.
@@ -108,12 +124,19 @@ def get_due_questions(
             id=question.id,
             question=question.question,
             sub_question=question.sub_question,
+            exam_moed=exam.moed,
+            exam_semester=exam.semester,
+            exam_year=exam.year,
             question_url=HttpUrl(
                 s3.generate_presigned_url(question.question_key)
             ),
             answer_url=HttpUrl(s3.generate_presigned_url(question.answer_key)),
+            hints=[
+                ExamHintsPublic.model_validate(x)
+                for x in sorted(question.hints, key=lambda h: h.level)
+            ],
         )
-        for question in [*due_questions, *new_questions]
+        for question, exam in [*due_questions, *new_questions]
     ]
     return ExamQuestionS3Responses(data=data, count=len(data))
 
