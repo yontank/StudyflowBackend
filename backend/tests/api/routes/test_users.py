@@ -68,9 +68,9 @@ def test_get_existing_user_as_superuser(
     username = user_in.email
 
     user = crud.create_user(session=db, user=user_in)
-    user_id = user.id
+    assert user
     r = client.get(
-        f"{settings.API_V1_STR}/users/{user_id}",
+        f"{settings.API_V1_STR}/users/{user.id}",
         headers=superuser_token_headers,
     )
     assert 200 <= r.status_code < 300
