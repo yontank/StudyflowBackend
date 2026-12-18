@@ -378,11 +378,24 @@ class ExamHints(ExamHintsBase, BaseTableMixin, table=True):
 ############## API MODELS ##############
 
 
+class GroupChartbarInformation(SQLModel):
+    """
+    Return information to a chartbar.
+
+    Usually data will be returned by a Query combined with GROUP BY to get Count, max, avg.
+    """
+
+    name: str
+    value: PositiveInt
+
+
 class CourseDashboard(SQLModel):
     """Dashboard information at /courses/{cid}."""
 
     total_cards_due: int = Field(ge=0)
     session_cards_due: int = Field(ge=0)
+    best_groups: list[GroupChartbarInformation]
+    practice_log: list[GroupChartbarInformation]
 
 
 class PracticeDashboard(SQLModel):
