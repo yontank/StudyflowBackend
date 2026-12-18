@@ -11,6 +11,7 @@ def test_create_user(db: Session) -> None:
     email = random_email()
     user_in = create_random_user_stub(email=email)
     user = crud.create_user(session=db, user=user_in)
+    assert user
     assert user.email == email
     assert hasattr(user, "google_sub")
     assert user.google_sub is not None
@@ -38,12 +39,14 @@ def test_create_user(db: Session) -> None:
 def test_check_if_user_is_active(db: Session) -> None:
     user_in = create_random_user_stub()
     user = crud.create_user(session=db, user=user_in)
+    assert user
     assert user.is_active is True
 
 
 def test_check_if_user_is_active_inactive(db: Session) -> None:
     user_in = create_random_user_stub(is_active=False)
     user = crud.create_user(session=db, user=user_in)
+    assert user
     assert user.is_active is False
 
 
@@ -51,18 +54,21 @@ def test_check_if_user_is_superuser(db: Session) -> None:
     user_in = create_random_user_stub(is_superuser=True)
 
     user = crud.create_user(session=db, user=user_in)
+    assert user
     assert user.is_superuser is True
 
 
 def test_check_if_user_is_superuser_normal_user(db: Session) -> None:
     user_in = create_random_user_stub()
     user = crud.create_user(session=db, user=user_in)
+    assert user
     assert user.is_superuser is False
 
 
 def test_get_user(db: Session) -> None:
     user_in = create_random_user_stub()
     user = crud.create_user(session=db, user=user_in)
+    assert user
     user_2 = db.get(Users, user.id)
     assert user_2
     assert user.email == user_2.email

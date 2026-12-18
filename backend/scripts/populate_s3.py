@@ -52,11 +52,8 @@ log = Logger(__name__)
 s3_service = get_s3_service()
 
 
-def exists_or_add():
-    pass
-
-
 def upload(s3: S3Service, path: Path, key: str) -> str:
+    """Given a file, upload that file to the S3 bucket."""
     with path.open("rb") as file:
         return s3.upload_file(file, "image/png", key)
 
@@ -64,6 +61,13 @@ def upload(s3: S3Service, path: Path, key: str) -> str:
 def read_questions(
     question_folder: Path, session: Session, exam_id: uuid.UUID, s3: S3Service
 ):
+    """
+    Read question images, with their solutions, and add them to the database.
+
+    Check first if the question has a solution (ends with -sol.png), if it doesnt, exit.
+    Get the file name, and extract the relevant values (as written in the module docstring)
+    Upload question/solution to S3,
+    """
     regex = r"-q(\d+)([a-z])$"
 
     for question in sorted(question_folder.glob("*.png")):
@@ -113,6 +117,7 @@ def read_questions(
 
 
 def read_exams(exam_folder: Path, session: Session, course_id: uuid.UUID):
+    """Go into Exam Folder, read json file, and go into questions images."""
     # Read Folder name to get metadata
     metadata = exam_folder.name
     regex = r"^([0-9]{4})([abc])\-([a][12]|[b])$"
@@ -148,6 +153,7 @@ def read_exams(exam_folder: Path, session: Session, course_id: uuid.UUID):
 
 
 def read_courses(course_path: Path, session: Session):
+    """Read Course metadata json file create course db rows."""
     metadata = course_path / Path("course.json")
     if not metadata.exists():
         log.fatal("%s doesnt have course.json metadata", course_path)
@@ -179,6 +185,7 @@ def read_courses(course_path: Path, session: Session):
 
 
 def question_by_key(session: Session, stem: str) -> ExamQuestion:
+    """Get a question row by its Question s3 key."""
     # The file stem is the question's S3 key; .one() fails on a stem that isn't loaded.
     statement = select(ExamQuestion).where(ExamQuestion.question_key == stem)
     return session.exec(statement).one()
@@ -239,6 +246,11 @@ def read_groups(
 
 
 def main():
+    """
+    Create DB Objects from folder path.
+
+    Given Folder path, as written above, connected to DB Instance, and adds everything to the database, be it Exams, Courses, Hints, Groups, etc.
+    """
     if len(sys.argv) != 2:
         sys.exit("Usage: ./populate_s3.py [seed_data path]")
 

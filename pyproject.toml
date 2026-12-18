@@ -1,49 +1,49 @@
 [dependency-groups]
 dev = [
-    "flake8>=7.5.0",
-    "flake8-bugbear>=26.11.22",
-    "flake8-builtins>=3.2.0",
-    "flake8-comprehensions>=3.17.0",
-    "flake8-docstrings>=1.7.0",
-    "flake8-logging-format>=2024.24.12",
-    "flake8-mutable>=1.2.0",
-    "flake8-pytest-style>=2.2.0",
-    "flake8-simplify>=0.31.1",
-    "pep8-naming>=0.15.1",
-    "prek>=0.4.14,<1.0.0",
-    "setuptools<81",
-    "typer>=0.27.1,<1.0.0",
-    "zizmor>=1.29.0",
+  "prek>=0.4.14,<1.0.0",
+  "typer>=0.27.1,<1.0.0",
+  "zizmor>=1.29.0",
 ]
 
 github-actions = [
-    "smokeshow >=0.5.0",
+  "smokeshow >=0.5.0",
 ]
 
-[tool.uv.workspace]
-members = ["backend"]
-
 [tool.pyright]
-# Resolve `app` as local source, not via the editable install's .pth (which triggers "Stub file not found")
 extraPaths = ["backend"]
-# mypy (strict) + ty are the real type gates; strict here only adds noise from untyped libs
+exclude = ["**/alembic", "**/.venv", "**/venv"]
+# Standard, plus the strict checks that find real problems. Strict's
+# reportUnknown* checks stay off: they flag every value that comes from a
+# library without full type hints (TestClient, google-auth, boto3).
 typeCheckingMode = "standard"
+reportMissingParameterType = "error"
+reportMissingTypeArgument = "error"
+reportUnnecessaryCast = "error"
+reportUnnecessaryComparison = "error"
+reportUnnecessaryContains = "error"
+reportUnnecessaryIsInstance = "error"
+reportMatchNotExhaustive = "error"
+reportPrivateUsage = "error"
+reportDeprecated = "error"
 
 [tool.typos.files]
 extend-exclude = [
-    "uv.lock",
-    "backend/coverage/",
-    "backend/htmlcov/",
-    "backend/app/alembic/versions/",
+  "uv.lock",
+  "backend/coverage/",
+  "backend/htmlcov/",
+  "backend/app/alembic/versions/",
 ]
 
 [tool.typos.default]
 extend-ignore-re = [
-    # GitHub usernames in @mentions
-    "@[a-zA-Z0-9](?:-?[a-zA-Z0-9])*",
-    # Name of the package in the PR title
-    "Bump certifi ",
+  # GitHub usernames in @mentions
+  "@[a-zA-Z0-9](?:-?[a-zA-Z0-9])*",
+  # Name of the package in the PR title
+  "Bump certifi ",
 ]
 
 [tool.typos.default.extend-identifiers]
 alls = "alls"
+
+[tool.uv.workspace]
+members = ["backend"]
