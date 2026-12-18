@@ -12,7 +12,7 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 
-class S3Service:
+class _S3Service:
     """
     Service for interacting with an S3 bucket.
 
@@ -92,7 +92,12 @@ class S3Service:
         )
 
 
+# Public name for type annotations only. Calling it raises TypeError,
+# so the instance has to come from get_s3_service().
+type S3Service = _S3Service
+
+
 @cache
-def get_s3_service() -> S3Service:
+def get_s3_service() -> _S3Service:
     """Return the app's single shared S3Service (created on first call)."""
-    return S3Service(settings.S3_BUCKET)
+    return _S3Service(settings.S3_BUCKET)
