@@ -63,5 +63,6 @@ class QuestionsStorage(ExamQuestionBase):
         sub = chr(ord("a") + self.sub_question - 1)
         return f"{course.name}-{exam.year}{exam.semester}-{exam.moed}-q{self.question}{sub}"
 
-    group: NonEmptyStr
+    major_group: NonEmptyStr = Field(alias="group")  # Major Group
+    minor_group: NonEmptyStr
     hints: list[NonEmptyStr] = Field(max_length=3)
