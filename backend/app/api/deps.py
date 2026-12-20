@@ -5,6 +5,7 @@ Specifically useful utilities for dependency injection in FastAPI routes,
 such as database sessions and user authentication.
 """
 
+import uuid
 from collections.abc import Generator
 from typing import Annotated
 
@@ -18,7 +19,7 @@ from sqlmodel import Session
 from app.core import security
 from app.core.config import settings
 from app.core.db import engine
-from app.models import TokenPayload, Users
+from app.models import Course, TokenPayload, Users
 from app.services.s3 import S3Service, get_s3_service
 
 reusable_oauth2 = HTTPBearer(
@@ -70,3 +71,16 @@ def get_current_active_superuser(current_user: CurrentUser) -> Users:
             status_code=403, detail="The user doesn't have enough privileges"
         )
     return current_user
+
+
+def get_course(session: SessionDep, course_id: uuid.UUID) -> Course:
+    """Check if course exists, if not, raise 404."""
+    course = session.get(Course, course_id)
+
+    if not course:
+        raise HTTPException(404, "course not found")
+
+    return course
+
+
+CourseDep = Annotated[Course, Depends(get_course)]

@@ -18,10 +18,10 @@ from sqlalchemy import and_
 from sqlalchemy.orm import QueryableAttribute, selectinload
 from sqlmodel import col, func, select
 
-from app.api.deps import CurrentUser, S3Dep, SessionDep
+from app.api.deps import CourseDep, CurrentUser, S3Dep, SessionDep
 from app.models import (
     Card,
-    Course,
+    CourseGroupMajor,
     CourseGroupMinor,
     Exam,
     ExamHintsPublic,
@@ -44,9 +44,9 @@ NEW_SLOTS: Final[int] = 2
 
 @router.get("/due", response_model=ExamQuestionS3Responses)
 def get_due_questions(
-    course_id: uuid.UUID,
     current_user: CurrentUser,
     session: SessionDep,
+    course: CourseDep,
     s3: S3Dep,
     # Query Params,
     group: Annotated[
@@ -60,14 +60,11 @@ def get_due_questions(
     questions the user has never practised, in exam order. If there aren't
     enough due cards, more new questions fill the remaining places.
     """
-    if not session.get(Course, course_id):
-        raise HTTPException(status_code=404, detail="Course not found")
-
     # The course's questions, each with its exam attached.
     course_questions = (
         select(ExamQuestion, Exam)
         .join(Exam)
-        .where(Exam.course_id == course_id)
+        .where(Exam.course_id == course.id)
         .options(
             selectinload(cast(QueryableAttribute[Any], ExamQuestion.hints))
         )
@@ -80,7 +77,9 @@ def get_due_questions(
         statement = (
             select(func.count())
             .select_from(CourseGroupMinor)
+            .join(CourseGroupMajor)
             .where(
+                CourseGroupMajor.course_id == course.id,
                 col(CourseGroupMinor.id).in_(group),
             )
         )
