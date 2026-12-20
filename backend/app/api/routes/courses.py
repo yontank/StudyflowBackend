@@ -13,11 +13,14 @@ from app.models import (
     Course,
     CourseCreate,
     CourseDashboard,
+    CourseGroupMajor,
+    CourseGroupMinor,
+    CourseGroupMinorBase,
+    CourseGroupPublic,
+    CourseGroupsPublic,
     CoursePublic,
     CoursesPublic,
     Exam,
-    ExamGroups,
-    ExamGroupsPublic,
     ExamQuestion,
     GroupChartbarInformation,
     ReviewLog,
@@ -34,14 +37,14 @@ def _get_most_seen_problems(
     # Get All Questions and Exam Groups, Group by Exam Groups, and count each exam group, return the 10 that have the most questions in the last 3 years.
     questions_amount = func.count(col(ExamQuestion.id)).label("question_amount")
     popular_groups = (
-        select(ExamGroups.group_name, questions_amount)
+        select(CourseGroupMinor.name, questions_amount)
         .join(ExamQuestion)
         .join(Exam)
         .where(
             Exam.course_id == course_id,
             Exam.year >= (get_datetime_utc().year - 3),
         )
-        .group_by(ExamGroups.group_name)
+        .group_by(CourseGroupMinor.name)
         .order_by(questions_amount.desc())
         .limit(6)
     )
@@ -214,10 +217,10 @@ def get_course(
     )
 
 
-@router.get("/{course_id}/groups", response_model=list[ExamGroupsPublic])
+@router.get("/{course_id}/groups", response_model=CourseGroupsPublic)
 def get_course_exam_question_groups(
     course_id: uuid.UUID, session: SessionDep, _: CurrentUser
-) -> list[ExamGroupsPublic]:
+) -> CourseGroupsPublic:
     """
     Return All Question Groups existed for a specific course.
 
@@ -226,15 +229,22 @@ def get_course_exam_question_groups(
     if not session.get(Course, course_id):
         raise HTTPException(404, "invalid course")
 
-    statement = (
-        select(ExamGroups)
-        .join(ExamQuestion)
-        .join(Exam)
-        .join(Course)
-        .where(course_id == Course.id)
-        .distinct()
+    statement = select(CourseGroupMajor).where(
+        CourseGroupMajor.course_id == course_id
     )
 
-    groups = session.exec(statement)
+    majors = session.exec(statement).all()
 
-    return [ExamGroupsPublic.model_validate(x) for x in groups]
+    res = [
+        CourseGroupPublic(
+            name=major.name,
+            id=major.id,
+            minor=[
+                CourseGroupMinorBase(name=minor.name, id=minor.id)
+                for minor in major.minor_groups
+            ],
+        )
+        for major in majors
+    ]
+
+    return CourseGroupsPublic(data=res)
