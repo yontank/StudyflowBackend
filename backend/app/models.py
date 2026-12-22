@@ -126,6 +126,9 @@ class Course(CourseBase, BaseTableMixin, table=True):
     exams: list[Exam] = Relationship(
         back_populates="course", cascade_delete=True, passive_deletes=True
     )
+    major_groups: list[CourseGroupMajor] = Relationship(
+        back_populates="course", cascade_delete=True, passive_deletes=True
+    )
 
 
 class CourseCreate(CourseBase):
@@ -183,26 +186,72 @@ class Exam(ExamBase, BaseTableMixin, table=True):
 
 
 # Exam Groups
-class ExamGroupsBase(SQLModel):
+class CourseGroupBase(SQLModel):
     """Base Question Group information for API or Table."""
 
-    group_name: str = Field(min_length=1)
+    name: str = Field(min_length=1)
 
 
-class ExamGroupsPublic(ExamGroupsBase):
-    """Return model for a single question group via Restful API."""
+class CourseGroupMinorBase(SQLModel):
+    """Table attributes for Minor Course groups."""
 
+    name: str = Field(min_length=1)
     id: uuid.UUID
 
 
-class ExamGroups(BaseTableMixin, ExamGroupsBase, table=True):
+class CourseGroupPublic(CourseGroupBase):
+    """Return A Major Course group, with a list of its minor group names."""
+
+    id: uuid.UUID
+
+    minor: list[CourseGroupMinorBase]
+
+
+class CourseGroupsPublic(SQLModel):
+    """Return A list of all majors groups that a course has."""
+
+    data: list[CourseGroupPublic]
+
+
+class CourseGroupMinor(BaseTableMixin, CourseGroupBase, table=True):
     """
     Question Group Table.
 
     Groups a course's questions by type, so users can practise one type.
     """
 
+    # Unique constraint to ensure a major group has one minor group per name.
+    __table_args__ = (
+        UniqueConstraint(
+            "major_group_id", "name", name="uq_minor_group_major_name"
+        ),
+    )
+
     questions: list[ExamQuestion] = Relationship(back_populates="group")
+    major_group_id: uuid.UUID = Field(
+        foreign_key="coursegroupmajor.id", ondelete="CASCADE", index=True
+    )
+    major_group: CourseGroupMajor = Relationship(back_populates="minor_groups")
+
+
+class CourseGroupMajor(BaseTableMixin, CourseGroupBase, table=True):
+    """Contains Group of Minor Groups, for easier navigation while solving problem."""
+
+    # Unique constraint to ensure a course has one major group per name.
+    __table_args__ = (
+        UniqueConstraint(
+            "course_id", "name", name="uq_major_group_course_name"
+        ),
+    )
+
+    minor_groups: list[CourseGroupMinor] = Relationship(
+        back_populates="major_group", cascade_delete=True, passive_deletes=True
+    )
+
+    course_id: uuid.UUID = Field(
+        foreign_key="course.id", ondelete="CASCADE", index=True
+    )
+    course: Course = Relationship(back_populates="major_groups")
 
 
 class ExamQuestionBase(SQLModel):
@@ -272,11 +321,11 @@ class ExamQuestion(ExamQuestionBase, BaseTableMixin, table=True):
     # Groups
     group_id: uuid.UUID | None = Field(
         default=None,
-        foreign_key="examgroups.id",
+        foreign_key="coursegroupminor.id",
         ondelete="SET NULL",
         index=True,
     )
-    group: ExamGroups | None = Relationship(back_populates="questions")
+    group: CourseGroupMinor | None = Relationship(back_populates="questions")
 
 
 # Cards #
@@ -378,11 +427,24 @@ class ExamHints(ExamHintsBase, BaseTableMixin, table=True):
 ############## API MODELS ##############
 
 
+class GroupChartbarInformation(SQLModel):
+    """
+    Return information to a chartbar.
+
+    Usually data will be returned by a Query combined with GROUP BY to get Count, max, avg.
+    """
+
+    name: str
+    value: PositiveInt
+
+
 class CourseDashboard(SQLModel):
     """Dashboard information at /courses/{cid}."""
 
     total_cards_due: int = Field(ge=0)
     session_cards_due: int = Field(ge=0)
+    best_groups: list[GroupChartbarInformation]
+    practice_log: list[GroupChartbarInformation]
 
 
 class PracticeDashboard(SQLModel):
@@ -390,3 +452,20 @@ class PracticeDashboard(SQLModel):
 
     exam: ExamBase
     questions: ExamQuestionS3Responses
+
+
+class MajorGroupProgress(SQLModel):
+    """Show a Course Major group, showing the total amount of questions in a specific group, with the amount the user has completed."""
+
+    id: uuid.UUID
+    name: str = Field(alias="major_group")
+    total: int = Field(ge=0, default=0)
+    completed: int = Field(ge=0, default=0)
+    percentage: int = Field(ge=0, default=0)
+
+
+class MajorGroupsProgress(SQLModel):
+    """A list of all Major groups of a user, with questions count and completed count."""
+
+    data: list[MajorGroupProgress]
+    count: int = Field(ge=0)

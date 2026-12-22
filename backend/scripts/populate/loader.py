@@ -8,6 +8,8 @@ from sqlmodel import Session
 
 from app.models import (
     Course,
+    CourseGroupBase,
+    CourseGroupMajor,
     Exam,
     ExamHints,
     ExamHintsBase,
@@ -15,7 +17,7 @@ from app.models import (
 )
 from app.services.s3 import get_s3_service
 
-from .database import upload, upload_group
+from .database import upload, upload_minor_group
 from .storage import CourseStorage, ExamStorage, QuestionsStorage
 
 log = Logger(__name__)
@@ -138,6 +140,25 @@ def load_hint(
     return db_hint
 
 
-def load_group(session: Session, question_id: uuid.UUID, group: str):
+def load_group(
+    session: Session,
+    question_id: uuid.UUID,
+    major: str,
+    minor: str,
+    course_id: uuid.UUID,
+):
     """Add the group if it is new and assign the question to it."""
-    upload_group(session, question_id, group)
+    # Check if Major group exists, if it does, return its id, otherwise upload.
+    filter_by = {"course_id": course_id, "name": major}
+    major_group = upload(
+        session,
+        CourseGroupBase(name=major),
+        CourseGroupMajor,
+        filter_by=filter_by,
+        values={"course_id": course_id},
+    )
+
+    ## Add Minor Group to the table, if it already exists, update its foreign key to whatever to foreign key of the major_group is
+    upload_minor_group(session, question_id, minor, major_group)
+
+    return major

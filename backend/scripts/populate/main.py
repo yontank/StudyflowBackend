@@ -76,7 +76,11 @@ def main():
                             load_hint(session, question_db.id, hint, i + 1)
 
                         load_group(
-                            session, question_db.id, question_storage.group
+                            session,
+                            question_db.id,
+                            question_storage.major_group,
+                            question_storage.minor_group,
+                            course_db.id,
                         )
 
             session.commit()

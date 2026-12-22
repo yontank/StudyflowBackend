@@ -8,22 +8,22 @@ leave the server.
 
 import uuid
 from datetime import UTC, datetime
-from typing import Any, Final, cast
+from typing import Annotated, Any, Final, cast
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from fsrs import Card as fsrsCard
 from fsrs import Rating
 from pydantic import HttpUrl
 from sqlalchemy import and_
 from sqlalchemy.orm import QueryableAttribute, selectinload
-from sqlmodel import col, select
+from sqlmodel import col, func, select
 
-from app.api.deps import CurrentUser, S3Dep, SessionDep
+from app.api.deps import CourseDep, CurrentUser, S3Dep, SessionDep
 from app.models import (
     Card,
-    Course,
+    CourseGroupMajor,
+    CourseGroupMinor,
     Exam,
-    ExamGroups,
     ExamHintsPublic,
     ExamQuestion,
     ExamQuestionS3Response,
@@ -44,12 +44,14 @@ NEW_SLOTS: Final[int] = 2
 
 @router.get("/due", response_model=ExamQuestionS3Responses)
 def get_due_questions(
-    course_id: uuid.UUID,
     current_user: CurrentUser,
     session: SessionDep,
+    course: CourseDep,
     s3: S3Dep,
     # Query Params,
-    group: uuid.UUID | None = None,
+    group: Annotated[
+        list[uuid.UUID] | None, Query(min_length=1, max_length=20)
+    ] = None,
 ) -> ExamQuestionS3Responses:
     """
     Get the next questions to practise in a course.
@@ -58,25 +60,36 @@ def get_due_questions(
     questions the user has never practised, in exam order. If there aren't
     enough due cards, more new questions fill the remaining places.
     """
-    if not session.get(Course, course_id):
-        raise HTTPException(status_code=404, detail="Course not found")
-
     # The course's questions, each with its exam attached.
     course_questions = (
         select(ExamQuestion, Exam)
         .join(Exam)
-        .where(Exam.course_id == course_id)
+        .where(Exam.course_id == course.id)
         .options(
             selectinload(cast(QueryableAttribute[Any], ExamQuestion.hints))
         )
     )
 
-    # Filter the question via the given Query values
-    if group is not None:
-        if not session.get(ExamGroups, group):
-            raise HTTPException(404, "group doesn't exist")
+    # Check whether the groups exist or not
+    if group:
+        found = set(group)
+
+        statement = (
+            select(func.count())
+            .select_from(CourseGroupMinor)
+            .join(CourseGroupMajor)
+            .where(
+                CourseGroupMajor.course_id == course.id,
+                col(CourseGroupMinor.id).in_(group),
+            )
+        )
+        db_count = session.exec(statement).one()
+
+        if db_count != len(found):
+            raise HTTPException(404, "Groups Dont exist")
+
         course_questions = course_questions.where(
-            ExamQuestion.group_id == group
+            col(ExamQuestion.group_id).in_(group)
         )
 
     # Match only this user's card. It's in the ON clause, not the WHERE, so a

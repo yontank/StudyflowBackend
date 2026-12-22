@@ -7,7 +7,12 @@ from typing import Any
 
 from sqlmodel import Session, SQLModel, select
 
-from app.models import ExamGroups, ExamGroupsBase, ExamQuestion
+from app.models import (
+    CourseGroupBase,
+    CourseGroupMajor,
+    CourseGroupMinor,
+    ExamQuestion,
+)
 
 
 def upload[T: SQLModel](
@@ -64,7 +69,12 @@ def upload[T: SQLModel](
     return db_row
 
 
-def upload_group(session: Session, question_id: uuid.UUID, group: str):
+def upload_minor_group(
+    session: Session,
+    question_id: uuid.UUID,
+    group: str,
+    major_group: CourseGroupMajor,
+):
     """
     Put a question in a group, and create the group if it doesn't exist yet.
 
@@ -78,16 +88,27 @@ def upload_group(session: Session, question_id: uuid.UUID, group: str):
         group: The group's name, such as a question type.
 
     Returns:
-        The ExamGroups row the question was put in.
+        The CourseGroupMinor row the question was put in.
 
     Raises:
         Exception: If no ExamQuestion has `question_id`.
     """
-    db_group = upload(session, ExamGroupsBase(group_name=group), ExamGroups)
-
+    db_group = upload(
+        session,
+        CourseGroupBase(name=group),
+        CourseGroupMinor,
+        filter_by={"name": group},
+        values={"major_group_id": major_group.id},
+    )
+    if db_group.major_group.course_id != major_group.course_id:
+        raise ValueError(
+            f"minor group {group!r} is already used by another course"
+        )
     question = session.get(ExamQuestion, question_id)
+
     if not question:
         raise Exception("question to upload to group not found")
+
     question.group_id = db_group.id
     session.flush()
     return db_group

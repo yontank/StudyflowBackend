@@ -1,24 +1,96 @@
 import uuid
+from datetime import timedelta
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import DateTime
 from sqlmodel import col, func, select
 
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import CourseDep, CurrentUser, SessionDep
 from app.api.routes.questions import QUESTIONS_LIMIT
 from app.models import (
     Card,
     Course,
     CourseCreate,
     CourseDashboard,
+    CourseGroupMajor,
+    CourseGroupMinor,
+    CourseGroupMinorBase,
+    CourseGroupPublic,
+    CourseGroupsPublic,
     CoursePublic,
     CoursesPublic,
     Exam,
-    ExamGroups,
-    ExamGroupsPublic,
     ExamQuestion,
+    GroupChartbarInformation,
+    MajorGroupProgress,
+    MajorGroupsProgress,
+    ReviewLog,
+    get_datetime_utc,
 )
 
 router = APIRouter(tags=["courses"], prefix="/courses")
+
+
+def _get_most_seen_problems(
+    session: SessionDep, course_id: uuid.UUID
+) -> list[GroupChartbarInformation]:
+
+    # Get All Questions and Exam Groups, Group by Exam Groups, and count each exam group, return the 10 that have the most questions in the last 3 years.
+    questions_amount = func.count(col(ExamQuestion.id)).label("question_amount")
+    popular_groups = (
+        select(CourseGroupMinor.name, questions_amount)
+        .join(ExamQuestion)
+        .join(Exam)
+        .where(
+            Exam.course_id == course_id,
+            Exam.year >= (get_datetime_utc().year - 3),
+        )
+        .group_by(CourseGroupMinor.name)
+        .order_by(questions_amount.desc())
+        .limit(6)
+    )
+    res = session.exec(popular_groups)
+
+    best_groups = [
+        GroupChartbarInformation(name=name, value=amount)
+        for name, amount in res
+    ]
+    return best_groups
+
+
+def _get_review_log(
+    session: SessionDep, user: CurrentUser, course_id: uuid.UUID
+) -> list[GroupChartbarInformation]:
+
+    cutoff = get_datetime_utc() - timedelta(days=7)
+    day = func.date_trunc(
+        "day", col(ReviewLog.created_at), type_=DateTime(timezone=True)
+    ).label("day")
+
+    get_practiced = (
+        select(
+            day,
+            func.count(col(ReviewLog.id)).label("count"),
+        )
+        .join(Card)
+        .join(ExamQuestion)
+        .join(Exam)
+        .where(
+            Card.user_id == user.id,
+            Exam.course_id == course_id,
+            col(ReviewLog.created_at) >= cutoff,
+        )
+        .group_by(day)
+        .order_by(day)
+    )
+    res = session.exec(get_practiced)
+
+    practiced = [
+        GroupChartbarInformation(name=str(a.date()), value=int(b))
+        for a, b in res
+    ]
+    return practiced
 
 
 # get courses
@@ -100,6 +172,12 @@ def get_course(
     course_id: uuid.UUID,
     session: SessionDep,
     user: CurrentUser,
+    practiced: Annotated[
+        list[GroupChartbarInformation], Depends(_get_review_log)
+    ],
+    best_groups: Annotated[
+        list[GroupChartbarInformation], Depends(_get_most_seen_problems)
+    ],
 ) -> CourseDashboard:
     """Get a course information for a dashboard by ID."""
     # Cards Amount that are due in this course
@@ -136,13 +214,15 @@ def get_course(
     return CourseDashboard(
         total_cards_due=due_cards,
         session_cards_due=min(due_cards, QUESTIONS_LIMIT),
+        best_groups=best_groups,
+        practice_log=practiced,
     )
 
 
-@router.get("/{course_id}/groups", response_model=list[ExamGroupsPublic])
+@router.get("/{course_id}/groups", response_model=CourseGroupsPublic)
 def get_course_exam_question_groups(
     course_id: uuid.UUID, session: SessionDep, _: CurrentUser
-) -> list[ExamGroupsPublic]:
+) -> CourseGroupsPublic:
     """
     Return All Question Groups existed for a specific course.
 
@@ -151,15 +231,69 @@ def get_course_exam_question_groups(
     if not session.get(Course, course_id):
         raise HTTPException(404, "invalid course")
 
-    statement = (
-        select(ExamGroups)
-        .join(ExamQuestion)
-        .join(Exam)
-        .join(Course)
-        .where(course_id == Course.id)
-        .distinct()
+    statement = select(CourseGroupMajor).where(
+        CourseGroupMajor.course_id == course_id
     )
 
-    groups = session.exec(statement)
+    majors = session.exec(statement).all()
 
-    return [ExamGroupsPublic.model_validate(x) for x in groups]
+    res = [
+        CourseGroupPublic(
+            name=major.name,
+            id=major.id,
+            minor=[
+                CourseGroupMinorBase(name=minor.name, id=minor.id)
+                for minor in major.minor_groups
+            ],
+        )
+        for major in majors
+    ]
+
+    return CourseGroupsPublic(data=res)
+
+
+@router.get("/{course_id}/completed", response_model=MajorGroupsProgress)
+def get_percentage_completed(
+    user: CurrentUser,
+    session: SessionDep,
+    course: CourseDep,
+) -> MajorGroupsProgress:
+    """Return a query with the amount of problems u solved, and how many are left, between each Major group in a current course."""
+    solved = (col(Card.id).is_not(None)) & (col(Card.due) > func.now())
+
+    statement = (
+        # Get one Major Group
+        select(
+            CourseGroupMajor,
+            func.count(),
+            func.count().filter(solved),
+        )
+        # Get all its minor groups
+        .join(CourseGroupMinor)
+        # Get all questions from that minor groups
+        .join(ExamQuestion)
+        .outerjoin(
+            Card,
+            (col(Card.user_id) == user.id)
+            & (col(Card.question_id) == ExamQuestion.id),
+        )
+        # Check if either a question is due (Not completed) or finished for now (Completed)
+        .where(
+            CourseGroupMajor.course_id == course.id,
+        )
+        # Averageify it and return the value
+        .group_by(col(CourseGroupMajor.id))
+    )
+
+    res = session.exec(statement)
+    data = [
+        MajorGroupProgress(
+            id=major.id,
+            major_group=major.name,
+            total=total,
+            completed=completed,
+            percentage=int(float(completed) / float(total) * 100),
+        )
+        for major, total, completed in res
+    ]
+    return MajorGroupsProgress(data=data, count=len(data))
