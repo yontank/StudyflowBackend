@@ -452,3 +452,20 @@ class PracticeDashboard(SQLModel):
 
     exam: ExamBase
     questions: ExamQuestionS3Responses
+
+
+class MajorGroupProgress(SQLModel):
+    """Show a Course Major group, showing the total amount of questions in a specific group, with the amount the user has completed."""
+
+    id: uuid.UUID
+    name: str = Field(alias="major_group")
+    total: int = Field(ge=0, default=0)
+    completed: int = Field(ge=0, default=0)
+    percentage: int = Field(ge=0, default=0)
+
+
+class MajorGroupsProgress(SQLModel):
+    """A list of all Major groups of a user, with questions count and completed count."""
+
+    data: list[MajorGroupProgress]
+    count: int = Field(ge=0)

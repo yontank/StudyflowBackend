@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import DateTime
 from sqlmodel import col, func, select
 
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import CourseDep, CurrentUser, SessionDep
 from app.api.routes.questions import QUESTIONS_LIMIT
 from app.models import (
     Card,
@@ -23,6 +23,8 @@ from app.models import (
     Exam,
     ExamQuestion,
     GroupChartbarInformation,
+    MajorGroupProgress,
+    MajorGroupsProgress,
     ReviewLog,
     get_datetime_utc,
 )
@@ -248,3 +250,50 @@ def get_course_exam_question_groups(
     ]
 
     return CourseGroupsPublic(data=res)
+
+
+@router.get("/{course_id}/completed", response_model=MajorGroupsProgress)
+def get_percentage_completed(
+    user: CurrentUser,
+    session: SessionDep,
+    course: CourseDep,
+) -> MajorGroupsProgress:
+    """Return a query with the amount of problems u solved, and how many are left, between each Major group in a current course."""
+    solved = (col(Card.id).is_not(None)) & (col(Card.due) > func.now())
+
+    statement = (
+        # Get one Major Group
+        select(
+            CourseGroupMajor,
+            func.count(),
+            func.count().filter(solved),
+        )
+        # Get all its minor groups
+        .join(CourseGroupMinor)
+        # Get all questions from that minor groups
+        .join(ExamQuestion)
+        .outerjoin(
+            Card,
+            (col(Card.user_id) == user.id)
+            & (col(Card.question_id) == ExamQuestion.id),
+        )
+        # Check if either a question is due (Not completed) or finished for now (Completed)
+        .where(
+            CourseGroupMajor.course_id == course.id,
+        )
+        # Averageify it and return the value
+        .group_by(col(CourseGroupMajor.id))
+    )
+
+    res = session.exec(statement)
+    data = [
+        MajorGroupProgress(
+            id=major.id,
+            major_group=major.name,
+            total=total,
+            completed=completed,
+            percentage=int(float(completed) / float(total) * 100),
+        )
+        for major, total, completed in res
+    ]
+    return MajorGroupsProgress(data=data, count=len(data))
