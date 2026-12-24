@@ -49,7 +49,6 @@ def authenticate(*, session: Session, token_credentials: str) -> Users | None:
         full_name=idinfo.get("given_name") or idinfo["email"].split("@")[0],
         picture=idinfo.get("picture"),
         google_sub=idinfo["sub"],
-        is_active=False,
     )
 
     return create_user(session=session, user=user_in)
