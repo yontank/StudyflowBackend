@@ -125,3 +125,8 @@ def create_user_fn(
 @pytest.fixture
 def random_user(create_user_fn: UserCreatable):
     return create_user_fn()
+
+
+@pytest.fixture
+def disabled_user(create_user_fn: UserCreatable):
+    return create_user_fn(is_active=False)
