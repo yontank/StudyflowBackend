@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from app.core.config import settings
-from app.models import Course
+from app.models import Course, CourseGroupsPublic, Users
 from tests.utils.course import create_random_course_stub
 from tests.utils.user import (
     create_random_user,
@@ -197,6 +197,49 @@ def test_as_superuser_delete_unkowncourse_malformed_uuid(
 
     assert courses
     assert any(x["id"] == str(random_course.id) for x in courses["data"])
+
+
+# {course_Id}/groups endpoint
+# 1) Check that course doesnt exist
+# 2) Check that Course Exists, and get all its majors and minors.
+#
+def test_course_id_groups_course_not_exists(
+    db: Session, client: TestClient, random_user: Users
+):
+    course_id = uuid.uuid4()
+
+    data = client.get(
+        f"{settings.API_V1_STR}/courses/{course_id}/groups",
+        headers=user_authentication_headers(
+            email=random_user.email, session=db
+        ),
+    )
+    assert data.status_code == 404
+
+
+def test_course_id_groups(
+    db: Session, client: TestClient, random_user: Users, course: Course
+):
+    headers = user_authentication_headers(email=random_user.email, session=db)
+
+    res = client.get(
+        f"{settings.API_V1_STR}/courses/{course.id}/groups", headers=headers
+    )
+    assert res.status_code == 200
+
+    data: CourseGroupsPublic = CourseGroupsPublic.model_validate(res.json())
+
+    assert len(data.data) == 2
+
+    majors = {major.id: major for major in data.data}
+
+    assert all(
+        len(majors[major.id].minor) == len(major.minor_groups)
+        for major in course.major_groups
+    )
+
+
+# @router.get("/{course_id}/completed")
 
 
 # Dashboard:

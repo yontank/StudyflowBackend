@@ -1,15 +1,19 @@
 import random
 import string
 from datetime import timedelta
+from typing import Protocol, TypedDict, Unpack
 from uuid import uuid4
 
+import pytest
 from psycopg import IntegrityError
 from sqlmodel import Session, select
 
 from app import crud
 from app.core.security import create_access_token
 from app.models import UserCreate, Users
-from tests.utils.utils import random_email
+from tests.utils.utils import (
+    random_email,
+)
 
 
 def random_str():
@@ -79,3 +83,45 @@ def authentication_token_from_email(
         user = create_random_user(session=db, email=email)
 
     return user_authentication_headers(email=email, session=db)
+
+
+class UserOverrides(TypedDict, total=False):
+    email: str
+    is_active: bool
+    is_superuser: bool
+    google_sub: str
+    full_name: str
+    picture: str
+
+
+class UserCreatable(Protocol):
+    def __call__(self, **overrides: Unpack[UserOverrides]) -> Users:
+        """Build a random user, applying any overrides."""
+        ...
+
+
+@pytest.fixture
+def create_user_fn(
+    db: Session,
+) -> UserCreatable:
+    def make_user(**overrides: Unpack[UserOverrides]):
+        defaults = {
+            "email": random_email(),
+            "full_name": random_str(),
+            "is_active": True,
+            "is_superuser": False,
+            "picture": None,
+            "google_sub": str(uuid4()),
+        }
+        data = {**defaults, **overrides}
+        db_data = Users.model_validate(data)
+        db.add(db_data)
+        db.commit()
+        return db_data
+
+    return make_user
+
+
+@pytest.fixture
+def random_user(create_user_fn: UserCreatable):
+    return create_user_fn()
