@@ -4,7 +4,11 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from app.core.config import settings
-from app.models import Course, CourseGroupsPublic, Users
+from app.models import (
+    Course,
+    CourseGroupsPublic,
+    Users,
+)
 from tests.utils.course import create_random_course_stub
 from tests.utils.user import (
     create_random_user,
@@ -240,6 +244,23 @@ def test_course_id_groups(
 
 
 # @router.get("/{course_id}/completed")
+# /{course_id}/completed endpoint
+# 1) An unknown course gives 404.
+# 2) Per major: the total questions, how many this user completed (a card due
+#    in the future) and the percentage. Other users' cards don't count.
+# TODO: Decide what a major with no questions should return. The inner joins
+#       drop it today.
+def test_course_completed_unknown_course(
+    db: Session, client: TestClient, random_user: Users
+):
+    headers = user_authentication_headers(email=random_user.email, session=db)
+
+    res = client.get(
+        f"{settings.API_V1_STR}/courses/{uuid.uuid4()}/completed",
+        headers=headers,
+    )
+
+    assert res.status_code == 404
 
 
 # Dashboard:
