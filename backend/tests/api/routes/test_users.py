@@ -8,7 +8,11 @@ from sqlmodel import Session, select
 from app import crud
 from app.core.config import settings
 from app.models import Users
-from tests.utils.user import create_random_user, create_random_user_stub
+from tests.utils.user import (
+    authentication_token_from_email,
+    create_random_user,
+    create_random_user_stub,
+)
 from tests.utils.utils import random_email
 
 
@@ -36,6 +40,20 @@ def test_get_users_normal_user_me(
     assert current_user["is_active"] is True
     assert current_user["is_superuser"] is False
     assert current_user["email"] == settings.EMAIL_TEST_USER
+
+
+def test_get_users_me_invalid_token(client: TestClient) -> None:
+    r = client.get(
+        f"{settings.API_V1_STR}/users/me",
+        headers={"Authorization": "Bearer not-a-jwt"},
+    )
+    assert r.status_code == 403
+
+
+def test_disabled_user(db: Session, client: TestClient, disabled_user: Users):
+    headers = authentication_token_from_email(email=disabled_user.email, db=db)
+    r = client.get(f"{settings.API_V1_STR}/users/me", headers=headers)
+    assert r.status_code == 400
 
 
 # def test_create_user_new_email(
